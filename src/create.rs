@@ -21,7 +21,7 @@ const SEED: &str = "/var/lib/vmsitter/seed.iso";
 const XML: &str = "/var/lib/vmsitter/vm.xml";
 const DISK: &str = "/dev/vmsitter/vm";
 /// There while we write a new VM to the disk.
-const CREATING: &str = "/var/lib/vmsitter/creating";
+pub const CREATING: &str = "/var/lib/vmsitter/creating";
 const CONSOLE_LOG: &str = "/var/log/vmsitter-console.log";
 const GUEST_SCRIPT: &str = include_str!("../guest/setup.sh");
 

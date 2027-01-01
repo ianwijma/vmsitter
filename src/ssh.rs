@@ -50,6 +50,19 @@ pub fn in_vm(command: &str, limit: Duration) -> Result<String> {
     run("ssh", &all, limit)
 }
 
+/// Whether SSH in the VM greets us on the direct line. No login, so it is cheap.
+///
+/// The connection alone says nothing: the VM's kernel and systemd accept it also
+/// when nothing runs any more. The greeting comes from `sshd` itself.
+pub fn answers() -> bool {
+    run(
+        "socat",
+        &["-t", "5", "-", &format!("VSOCK-CONNECT:{CID}:22")],
+        Duration::from_secs(10),
+    )
+    .is_ok_and(|said| said.starts_with("SSH-"))
+}
+
 /// A login by a person or an agent, so it has no time limit.
 pub fn ssh() -> Result<()> {
     // Only returns when ssh cannot start.
