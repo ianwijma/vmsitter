@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 
 use crate::check::{self, Level};
-use crate::disk::System;
+use crate::disk::{Choice, System};
 use crate::run::run;
 use crate::settings::{self, Settings};
 use crate::{create, disk, lock};
@@ -20,7 +20,10 @@ const PROGRAM: &str = "/usr/local/bin/vmsitter";
 const START_FILE: &str = "/etc/init.d/vmsitter";
 const START_FILE_TEXT: &str = include_str!("../packaging/vmsitter.initd");
 const REPOSITORIES: &str = "/etc/apk/repositories";
-const PACKAGES: [&str; 9] = [
+const PACKAGES: [&str; 11] = [
+    // To make a partition in free space next to Alpine.
+    "sfdisk",
+    "partx",
     "qemu-system-x86_64",
     "qemu-img",
     "libvirt",
@@ -54,7 +57,7 @@ pub fn setup(yes: bool) -> Result<()> {
     // The questions come before the lock, which others wait for.
     let old = Settings::load()?;
     let mut settings = Settings::load()?;
-    let (disk, host_name) = plan(&mut settings, yes)?;
+    let (choice, host_name) = plan(&mut settings, yes)?;
 
     // Held until the end, also while making the VM.
     let _lock = lock::lock()?;
@@ -63,6 +66,27 @@ pub fn setup(yes: bool) -> Result<()> {
         println!("Saved the settings in {}.", settings::PATH);
     }
     prepare_host(&host_name)?;
+    let disk = match choice {
+        Target::There(disk) => disk,
+        Target::New(Choice::Disk(disk) | Choice::Partition(disk, _)) => disk.path,
+        Target::New(Choice::Room(room)) => {
+            let made = disk::make_partition(&room)?;
+            // From here on the new partition is the disk of the VM.
+            settings.disk = Some(made.fixed);
+            settings.save()?;
+            match made.path {
+                Some(path) => path,
+                None => {
+                    // One restart for both.
+                    stall_stats()?;
+                    return Err(create::RestartNeeded(
+                        "The new partition is there after a restart.",
+                    )
+                    .into());
+                }
+            }
+        }
+    };
     disk::prepare(&disk)?;
     start_service()?;
     let psi = stall_stats()?;
@@ -75,9 +99,16 @@ pub fn setup(yes: bool) -> Result<()> {
     made
 }
 
+/// Where the VM's disk goes.
+enum Target {
+    /// Our volume group is on this disk already.
+    There(String),
+    New(Choice),
+}
+
 /// Asks for what is not known, shows what will happen and asks for a yes.
 /// Fills in the settings and returns the disk and the name of the host.
-fn plan(settings: &mut Settings, yes: bool) -> Result<(String, String)> {
+fn plan(settings: &mut Settings, yes: bool) -> Result<(Target, String)> {
     let current = fs::read_to_string("/etc/hostname")
         .context("cannot read /etc/hostname")?
         .trim()
@@ -104,15 +135,20 @@ fn plan(settings: &mut Settings, yes: bool) -> Result<(String, String)> {
     }
     settings.vm_name = Some(vm_name.clone());
 
-    let existing = disk::existing()?;
-    let disk = match &existing {
+    let target = match disk::existing()? {
         // Never a question: nothing on it changes.
-        Some(found) => found.clone(),
-        None => choose_disk(settings, yes)?,
+        Some(found) => Target::There(found),
+        None => {
+            let choice = choose_disk(settings, yes)?;
+            settings.disk = Some(match &choice {
+                Choice::Disk(disk) => disk.path.clone(),
+                // By its fixed name: `/dev/sda3` can be another one after a restart.
+                Choice::Partition(_, fixed) => fixed.clone(),
+                Choice::Room(room) => room.disk.path.clone(),
+            });
+            Target::New(choice)
+        }
     };
-    if existing.is_none() {
-        settings.disk = Some(disk.clone());
-    }
 
     if settings.ssh_keys.is_empty() {
         if yes {
@@ -136,11 +172,25 @@ fn plan(settings: &mut Settings, yes: bool) -> Result<(String, String)> {
         println!("  Machine:  {host_name} (renamed from {current})");
     }
     println!("  VM:       {vm_name}, Ubuntu");
-    if existing.is_some() {
-        println!("  Disk:     the VM's disk on {disk} is already there and is kept");
-    } else {
-        let found = System::read()?.refusal(&disk)?;
-        println!("  Disk:     {} becomes the VM's disk (it is empty)", found);
+    match &target {
+        Target::There(disk) => {
+            println!("  Disk:     the VM's disk on {disk} is already there and is kept");
+        }
+        Target::New(Choice::Disk(disk)) => {
+            println!("  Disk:     {disk} becomes the VM's disk (it is empty)");
+        }
+        Target::New(Choice::Partition(part, _)) => {
+            println!("  Disk:     the partition {part} becomes the VM's disk (it is empty).");
+            println!("            The rest of that disk stays as it is");
+        }
+        Target::New(Choice::Room(room)) => {
+            println!("  Disk:     {}. Alpine is on it and stays.", room.disk);
+            println!(
+                "            A new partition of {} GB, in the free space at its end,",
+                room.size() / 1_000_000_000
+            );
+            println!("            becomes the VM's disk. The other partitions stay as they are");
+        }
     }
     println!("  SSH keys: {}", settings.ssh_keys.len());
     println!("  Install:  QEMU, libvirt, LVM and the vmsitter service\n");
@@ -150,34 +200,46 @@ fn plan(settings: &mut Settings, yes: bool) -> Result<(String, String)> {
             bail!("nothing was changed");
         }
     }
-    Ok((disk, host_name))
+    Ok((target, host_name))
 }
 
-fn choose_disk(settings: &Settings, yes: bool) -> Result<String> {
+fn choose_disk(settings: &Settings, yes: bool) -> Result<Choice> {
     let system = System::read()?;
     let from_settings = settings.disk.clone().unwrap_or_default();
     if yes {
         if from_settings.is_empty() {
             bail!("no disk. Add disk = \"/dev/...\" to {}", settings::PATH);
         }
-        return Ok(system.refusal(&from_settings)?.path);
+        return system.choose(&from_settings);
     }
 
-    let disks = system.empty_disks()?;
-    if disks.is_empty() {
-        bail!("no empty disk of at least 64 GB. Nothing was changed");
+    let (choices, why) = system.choices()?;
+    if choices.is_empty() {
+        let why = why.map(|why| format!("\n{why}")).unwrap_or_default();
+        bail!(
+            "no empty disk or partition of at least 64 GB, and no room next to Alpine. \
+             Nothing was changed{why}"
+        );
     }
-    println!("Empty disks:");
-    for disk in &disks {
-        println!("  {disk}");
+    println!("What the VM can go on:");
+    for choice in &choices {
+        println!("  {choice}");
+    }
+    // An empty disk wins over room next to Alpine.
+    let mut default = from_settings;
+    if default.is_empty()
+        && choices.len() > 1
+        && let Choice::Disk(disk) = &choices[0]
+    {
+        default = disk.path.clone();
     }
     loop {
-        let path = ask("Disk for the VM", &from_settings)?;
+        let path = ask("Disk for the VM (`/dev/...`)", &default)?;
         if path.is_empty() {
             continue;
         }
-        match system.refusal(&path) {
-            Ok(disk) => return Ok(disk.path),
+        match system.choose(&path) {
+            Ok(choice) => return Ok(choice),
             Err(error) => println!("{error:#}"),
         }
     }

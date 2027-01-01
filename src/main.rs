@@ -52,7 +52,7 @@ fn main() -> std::process::ExitCode {
     match cli::main() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) if error.is::<create::RestartNeeded>() => {
-            println!("\n{}", create::RestartNeeded);
+            println!("\n{error}");
             std::process::ExitCode::from(create::RestartNeeded::EXIT_CODE)
         }
         Err(error) => {

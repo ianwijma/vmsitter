@@ -1,6 +1,6 @@
 //! Run an outside program with a time limit. Use this for every one of them.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -14,14 +14,36 @@ use anyhow::{Context, Result, anyhow, bail};
 /// It gets no input. On a timeout only the program itself is killed, not the
 /// programs it started.
 pub fn run(program: &str, args: &[&str], limit: Duration) -> Result<String> {
+    start(program, args, None, limit)
+}
+
+/// Like [`run`], with `input` as what the program reads. Only for a short one: it is
+/// written at once, before the output is read.
+pub fn run_with_input(
+    program: &str,
+    args: &[&str],
+    input: &str,
+    limit: Duration,
+) -> Result<String> {
+    start(program, args, Some(input), limit)
+}
+
+fn start(program: &str, args: &[&str], input: Option<&str>, limit: Duration) -> Result<String> {
     let deadline = Instant::now() + limit;
     let mut child = Command::new(program)
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(match input {
+            Some(_) => Stdio::piped(),
+            None => Stdio::null(),
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .with_context(|| format!("cannot start {program}"))?;
+    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        // A program that ended already says why below.
+        let _ = pipe.write_all(input.as_bytes());
+    }
 
     // Read while it runs, otherwise a lot of output blocks the program.
     let stdout = collect(child.stdout.take());

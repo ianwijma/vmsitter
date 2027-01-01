@@ -1,7 +1,11 @@
 //! The volume group, the pool and the VM's disk.
 //!
-//! Only an empty disk is ever written to. The one exception is our own finished
-//! volume group: that one is recognised and left as it is.
+//! The pool only goes on an empty disk or partition. Next to Alpine, on the same
+//! disk, `room.rs` can make such a partition in the free space, and nothing else of
+//! that disk is touched. Our own finished volume group is recognised and left as it is.
+
+mod room;
+mod table;
 
 use std::fmt::{self, Display, Formatter};
 use std::fs::{self, File, OpenOptions};
@@ -14,6 +18,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 
 use crate::run::run;
+
+pub use room::{Choice, make_partition};
 
 const GROUP: &str = "vmsitter";
 /// There while we make the pool, with the disk's name in it.
@@ -173,9 +179,14 @@ impl System {
 
     /// Where this disk or partition is mounted, if it is.
     pub fn mounted(&self, name: &str) -> Result<Option<String>> {
+        Ok(self.mounted_all(name)?.into_iter().next())
+    }
+
+    /// Every place it is mounted on.
+    fn mounted_all(&self, name: &str) -> Result<Vec<String>> {
         let number = fs::read_to_string(self.sys.join(name).join("dev"))
             .with_context(|| format!("cannot read the number of {name}"))?;
-        Ok(self.mountinfo.lines().find_map(|line| {
+        let places = self.mountinfo.lines().filter_map(|line| {
             let (mount, filesystem) = line.split_once(" - ")?;
             let mut mount = mount.split_whitespace().skip(2);
             let found = mount.next()?;
@@ -185,7 +196,8 @@ impl System {
             let same =
                 found == number.trim() || (source.starts_with('/') && self.name_of(source) == name);
             same.then(|| place.to_string())
-        }))
+        });
+        Ok(places.collect())
     }
 
     pub fn is_swap(&self, name: &str) -> bool {
@@ -359,7 +371,11 @@ pub fn prepare(disk: &str) -> Result<()> {
         return Ok(());
     }
     // Again, right before writing: the disk can have changed while we asked.
-    let disk = System::read()?.refusal(disk)?.path;
+    let disk = match System::read()?.choose(disk)? {
+        Choice::Disk(found) | Choice::Partition(found, _) => found.path,
+        // Setup makes the partition before it comes here.
+        Choice::Room(_) => bail!("{disk} has no partition for the VM. Nothing was changed"),
+    };
 
     println!("Making the pool and the disk of the VM on {disk}...");
     // The real name, as LVM shows it.
@@ -471,20 +487,20 @@ fn is_on(name: &str, kind: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::io::Write;
     use std::os::unix::fs::symlink;
 
     use super::*;
 
     /// A made-up machine with one disk, `sda`, whose "device" is a sparse file.
-    struct Fake {
+    pub(crate) struct Fake {
         folder: PathBuf,
-        system: System,
+        pub(crate) system: System,
     }
 
     impl Fake {
-        fn new(name: &str) -> Self {
+        pub(crate) fn new(name: &str) -> Self {
             let folder =
                 std::env::temp_dir().join(format!("vmsitter-disk-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&folder);
@@ -527,7 +543,7 @@ mod tests {
             File::create(self.system.dev.join("sda1")).unwrap();
         }
 
-        fn write_at(&self, at: u64) {
+        pub(crate) fn write_at(&self, at: u64) {
             let path = self.system.dev.join("sda");
             let mut file = OpenOptions::new().write(true).open(path).unwrap();
             file.seek(SeekFrom::Start(at)).unwrap();
