@@ -1,0 +1,103 @@
+#!/bin/sh
+# The first thing that runs from the ISO, in memory: finds the ISO and starts the
+# system on it. It only reads. build.sh fills in the id of this ISO.
+#
+# Not Alpine's own start: that one takes overlay files from any disk it finds, such
+# as the disk that is about to be installed.
+ID=@ID@
+
+/bin/busybox mkdir -p /proc /sys /dev /run /media/iso /media/isofile /lower /upper /newroot /bin /sbin /usr/bin /usr/sbin
+/bin/busybox --install -s
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+mount -t proc -o noexec,nosuid,nodev proc /proc
+mount -t sysfs -o noexec,nosuid,nodev sysfs /sys
+mount -t devtmpfs -o nosuid,mode=0755 dev /dev
+mount -t tmpfs -o nosuid,nodev,mode=0755 run /run
+dmesg -n 1
+
+for module in loop squashfs overlay isofs vfat exfat ntfs3 ext4 nls_cp437 nls_utf8 nls_iso8859-1 \
+    sd_mod sr_mod usb-storage uas xhci-pci ehci-pci; do
+    modprobe -q "$module" 2>/dev/null
+done
+
+# Drivers for the hardware that is there.
+drivers() {
+    find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u |
+        xargs -r modprobe -a -q 2>/dev/null
+}
+
+# Block devices that can hold a file system: partitions, and disks without any.
+volumes() {
+    for folder in /sys/class/block/*; do
+        name=${folder##*/}
+        case $name in loop* | ram* | zram* | fd*) continue ;; esac
+        set -- "$folder/$name"*
+        [ -e "$folder/partition" ] || [ ! -e "$1" ] || continue
+        echo "/dev/$name"
+    done
+}
+
+is_ours() { [ -f "/media/iso/vmsitter/id-$ID" ]; }
+
+# The stick or DVD itself.
+on_a_drive() {
+    for device in $(volumes); do
+        mount -t iso9660 -o ro "$device" /media/iso 2>/dev/null || continue
+        is_ours && return 0
+        umount /media/iso
+    done
+    return 1
+}
+
+# The ISO as a file on a USB stick, as tools such as Ventoy keep it.
+as_a_file() {
+    for device in $(volumes); do
+        case $(readlink -f "/sys/class/block/${device#/dev/}") in */usb*) ;; *) continue ;; esac
+        mount -t vfat -o ro "$device" /media/isofile 2>/dev/null ||
+            mount -t exfat -o ro "$device" /media/isofile 2>/dev/null ||
+            mount -t ntfs3 -o ro "$device" /media/isofile 2>/dev/null ||
+            mount -t ext4 -o ro,noload "$device" /media/isofile 2>/dev/null ||
+            continue
+        for file in /media/isofile/*.iso /media/isofile/*/*.iso; do
+            [ -f "$file" ] || continue
+            mount -t iso9660 -o ro,loop "$file" /media/iso 2>/dev/null || continue
+            is_ours && return 0
+            umount /media/iso
+        done
+        umount /media/isofile
+    done
+    return 1
+}
+
+echo "Looking for the vmsitter stick..."
+found=
+tries=0
+while [ "$tries" -lt 60 ]; do
+    drivers
+    if on_a_drive || { [ "$tries" -ge 8 ] && as_a_file; }; then
+        found=yes
+        break
+    fi
+    tries=$((tries + 1))
+    sleep 1
+done
+
+stop() {
+    echo "$1 Nothing was changed on any disk. Switch the machine off, or look around:"
+    exec setsid cttyhack sh
+}
+[ -n "$found" ] || stop "The vmsitter stick was not found."
+
+mount -t squashfs -o ro,loop /media/iso/vmsitter/live.sqfs /lower || stop "The stick is damaged."
+mount -t tmpfs -o mode=0755 upper /upper
+mkdir -p /upper/changes /upper/work
+mount -t overlay -o lowerdir=/lower,upperdir=/upper/changes,workdir=/upper/work root /newroot ||
+    stop "The system on the stick cannot start."
+mount --move /media/iso /newroot/media/iso
+if grep -q ' /media/isofile ' /proc/mounts; then
+    mount --move /media/isofile /newroot/media/isofile
+fi
+for folder in /proc /sys /dev /run; do
+    mount --move "$folder" "/newroot$folder"
+done
+exec switch_root /newroot /sbin/init

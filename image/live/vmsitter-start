@@ -1,0 +1,117 @@
+#!/bin/sh
+# Runs on the screen of a machine that was started from the stick. Mounts the drive
+# of the stick, read only, and starts the installer. It writes to no disk.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export TERM=linux
+
+# Kernel messages would write over the steps.
+dmesg -n 1
+udevadm settle
+
+network() {
+    [ ! -e /run/vmsitter-network ] || return 0
+    : >/run/vmsitter-network
+    for folder in /sys/class/net/*; do
+        # Only real network cards.
+        [ -e "$folder/device" ] || continue
+        ip link set "${folder##*/}" up
+        udhcpc -b -S -i "${folder##*/}" >/dev/null 2>&1 &
+    done
+}
+
+# The disk that a partition is on. A disk gives itself.
+disk_of() {
+    path=$(readlink -f "/sys/class/block/$1")
+    [ ! -e "$path/partition" ] || path=${path%/*}
+    echo "${path##*/}"
+}
+
+mounted() { grep -q "^/dev/$1 " /proc/mounts; }
+
+mount_ro() {
+    case $(blkid -s TYPE -o value "/dev/$1") in
+    vfat) mount -t vfat -o ro,nosuid,nodev,noexec "/dev/$1" "$2" ;;
+    exfat) mount -t exfat -o ro,nosuid,nodev,noexec "/dev/$1" "$2" ;;
+    ntfs) mount -t ntfs3 -o ro,nosuid,nodev,noexec "/dev/$1" "$2" ;;
+    ext*) mount -t ext4 -o ro,noload,nosuid,nodev,noexec "/dev/$1" "$2" ;;
+    *) return 1 ;;
+    esac 2>/dev/null
+}
+
+# Our own drive is the one on the disk that we started from: only its settings.toml
+# counts. A drive with the same name somewhere else does not.
+own_drive() {
+    ! mountpoint -q /media/vmsitter || return 0
+    boot=$(awk '$2 == "/media/iso" { sub("/dev/", "", $1); print $1; exit }' /proc/mounts)
+    case $boot in "" | loop* | sr*) return 0 ;; esac
+    disk=$(disk_of "$boot")
+    for folder in "/sys/class/block/$disk/$disk"*; do
+        name=${folder##*/}
+        [ -e "$folder/partition" ] || continue
+        [ "$(blkid -s LABEL -o value "/dev/$name")" = VMSITTER ] || continue
+        mount_ro "$name" /media/vmsitter && return 0
+    done
+}
+
+# Other USB drives, only for an ssh-keys folder. One without stays unmounted, as a
+# mounted disk is not offered to install on.
+other_drives() {
+    for folder in /sys/class/block/*; do
+        name=${folder##*/}
+        case $(readlink -f "$folder") in */usb*) ;; *) continue ;; esac
+        mounted "$name" && continue
+        mkdir -p "/media/usb-$name"
+        if mount_ro "$name" "/media/usb-$name"; then
+            [ -d "/media/usb-$name/ssh-keys" ] && continue
+            umount "/media/usb-$name"
+        fi
+        rmdir "/media/usb-$name"
+    done
+}
+
+# The two signs of our ISO. The kernel's start line only has the word for "install".
+if ! grep -qw 'vmsitter\.iso=1' /proc/cmdline; then
+    network
+    own_drive
+    clear
+    echo "vmsitter rescue. A shell as root, with nothing mounted but the stick."
+    echo "The disks: blkid, sfdisk -l. LVM is off: vgchange -ay switches it on."
+    echo "Restart with: reboot"
+    echo
+    cd /root && exec /bin/sh -l
+fi
+
+trap : INT
+clear
+echo "Starting the vmsitter installer..."
+network
+while :; do
+    own_drive
+    other_drives
+    # The first folder is always our own drive, also when there is none.
+    set -- --stick /media/vmsitter
+    for folder in /media/isofile /media/usb-*; do
+        [ ! -d "$folder/ssh-keys" ] || set -- "$@" --stick "$folder"
+    done
+    vmsitter install "$@"
+    code=$?
+    stty sane
+    # Also on a serial line, if there is one: for a machine without a screen, and for
+    # image/test.py. A port that does not answer must not hold us up.
+    timeout 2 sh -c "echo 'vmsitter installer: ended with $code' >/dev/ttyS0" 2>/dev/null
+    echo
+    if [ "$code" = 0 ]; then
+        echo "The installer ended."
+    else
+        echo "The installer stopped. The reason is above."
+    fi
+    while :; do
+        printf 'Enter: start it again   r: restart the machine   p: switch off  > '
+        read -r answer || answer=
+        case $answer in
+        "") break ;;
+        r) reboot && sleep 60 ;;
+        p) poweroff && sleep 60 ;;
+        esac
+    done
+done

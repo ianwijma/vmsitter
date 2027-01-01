@@ -1,0 +1,80 @@
+# What the host needs, on the stick as a package source that works without internet.
+# build.sh checks that apk can install all of it from the stick alone.
+
+# Alpine, and the start of a disk with old or new BIOS.
+alpine-base
+linux-lts
+linux-firmware-none
+mkinitfs
+syslinux
+grub
+grub-bios
+grub-efi
+efibootmgr
+e2fsprogs
+dosfstools
+blkid
+wipefs
+amd-ucode
+intel-ucode
+
+# Network, time and the login screen.
+openssh
+openssh-server
+openssh-client-default
+openssh-keygen
+chrony
+tzdata
+agetty
+
+# `vms setup`: src/setup.rs (checked by build.sh) and src/create.rs.
+sfdisk
+partx
+qemu-system-x86_64
+qemu-img
+libvirt
+libvirt-daemon
+libvirt-client
+libvirt-qemu
+lvm2
+device-mapper-dmeventd
+thin-provisioning-tools
+socat
+xorriso
+
+# Firmware of network cards.
+linux-firmware-3com
+linux-firmware-adaptec
+linux-firmware-aeonsemi
+linux-firmware-airoha
+linux-firmware-bnx2
+linux-firmware-bnx2x
+linux-firmware-cavium
+linux-firmware-cxgb3
+linux-firmware-cxgb4
+linux-firmware-dpaa2
+linux-firmware-e100
+linux-firmware-intel
+linux-firmware-liquidio
+linux-firmware-mediatek
+linux-firmware-mellanox
+linux-firmware-microchip
+linux-firmware-netronome
+linux-firmware-qed
+linux-firmware-qlogic
+linux-firmware-rtl_nic
+linux-firmware-slicoss
+linux-firmware-sxg
+linux-firmware-tehuti
+linux-firmware-tigon
+linux-firmware-vxge
+linux-firmware-other
+
+# Firmware of graphics cards.
+linux-firmware-amdgpu
+linux-firmware-i915
+linux-firmware-matrox
+linux-firmware-nvidia
+linux-firmware-r128
+linux-firmware-radeon
+linux-firmware-xe
