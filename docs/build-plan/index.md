@@ -22,8 +22,8 @@ This page is for the leader agent and for every thread it starts. Background: [t
 | 10 | Snapshots and wipe | 3, 4, 5 | Merged | Break the VM, restore it, it works again |
 | 11 | `vms` inside the VM | 9, 10 | Merged | An agent in the VM makes a snapshot |
 | 12 | Full run | 6, 8, 11 | Merged | An agent installs everything with only the skill |
-| 13 | Real box | 12 and the owner | Open | **The MVP runs on real hardware** |
-| 14 | Devbox in Proxmox | 12 and the owner | Open | A devbox guards its own work VM |
+| 13 | Real box | 12 and the owner | Waits: the ISO goes first | **The MVP runs on real hardware** |
+| 14 | Devbox in Proxmox | 12 and the owner | The VM is asked for | A devbox guards its own work VM |
 
 - **The "Needs" column is the rule, the waves are only the picture.** A thread may start as soon as everything it needs is on `develop`. So 9 does not have to wait for 5, 6 or 7.
 - **Only direct needs are listed.** Thread 12 needs 6, 8 and 11, and through those every other thread.
