@@ -203,27 +203,28 @@ fn numbers() -> Result<Value> {
 
 /// Runs `vms snapshot`, which takes the lock and prints, and returns what it said.
 fn snapshot(reason: &str) -> Result<Value> {
+    let Ok(mut made) = MADE.lock() else {
+        bail!("the host cannot count the snapshots");
+    };
+    // The limit first: a loop over it must not even touch the main lock, or the
+    // guard would think someone is changing the VM.
+    made.retain(|at| at.elapsed() < PER);
+    if made.len() >= MOST {
+        let wait = made
+            .first()
+            .map_or(PER, |at| PER.saturating_sub(at.elapsed()));
+        bail!(
+            "at most {MOST} snapshots in 10 minutes. Try again in {} seconds",
+            wait.as_secs() + 1
+        );
+    }
     // A command on the host may hold the lock for minutes. Do not queue behind it.
     // The lock is let go at once: `vms snapshot` takes it itself.
     if lock::try_lock()?.is_none() {
         bail!("the host is busy changing the VM. Try again in a few minutes");
     }
-    {
-        let Ok(mut made) = MADE.lock() else {
-            bail!("the host cannot count the snapshots");
-        };
-        made.retain(|at| at.elapsed() < PER);
-        if made.len() >= MOST {
-            let wait = made
-                .first()
-                .map_or(PER, |at| PER.saturating_sub(at.elapsed()));
-            bail!(
-                "at most {MOST} snapshots in 10 minutes. Try again in {} seconds",
-                wait.as_secs() + 1
-            );
-        }
-        made.push(Instant::now());
-    }
+    made.push(Instant::now());
+    drop(made);
 
     let output = OpenOptions::new()
         .write(true)
