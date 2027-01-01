@@ -11,9 +11,9 @@ This page is for the leader agent and for every thread it starts. It comes after
 | # | Thread | Needs | Status | Works when |
 |---|---|---|---|---|
 | 20 | Room next to Alpine | 3 | Merged | `vms setup` uses the empty part of a disk that Alpine is on |
-| 21 | The stick | 3, 6 | Busy | The ISO starts, and finds a key that you put on the stick |
+| 21 | The stick | 3, 6 | Merged | The ISO starts, and finds a key that you put on the stick |
 | 22 | The installer steps | 3 | Merged | You walk through the steps, and the right settings come out |
-| 23 | Ubuntu Desktop | 12 | Open | The VM starts straight to the desktop |
+| 23 | Ubuntu Desktop | 12 | Busy | The VM starts straight to the desktop |
 | 24 | Install the host | 12, 20, 21, 22 | Open | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
 | 26 | The login screen | 5, 9 | Open | A monitor on the host shows both addresses |
