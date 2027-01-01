@@ -9,8 +9,14 @@ use crate::{
     wipe,
 };
 
+// `VMSITTER_VERSION=0.1.1 cargo build` names a build, to try `vms update` with.
+const VERSION: &str = match option_env!("VMSITTER_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 #[derive(Parser)]
-#[command(name = "vms", bin_name = "vms", version, about = "Guards one VM")]
+#[command(name = "vms", bin_name = "vms", version = VERSION, about = "Guards one VM")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
