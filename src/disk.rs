@@ -306,7 +306,8 @@ pub fn existing() -> Result<Option<String>> {
     let others: Vec<&str> = volumes
         .iter()
         .filter_map(|volume| volume.first().copied())
-        .filter(|name| !["pool", "vm", ""].contains(name))
+        // `lvol0` and such are LVM's own, left when making the pool is cut off.
+        .filter(|name| !["pool", "vm", ""].contains(name) && !name.starts_with("lvol"))
         .collect();
     if !others.is_empty() {
         bail!(
@@ -335,12 +336,15 @@ fn is_without_group(disk: &str) -> Result<bool> {
     }))
 }
 
-/// What to do when making the pool was cut off.
+/// What to do when making the pool was cut off. The lines can be pasted as they
+/// are, and `pvs` stops `dd` on a disk that is not LVM's.
 fn start_over(disk: &str) -> String {
     format!(
         "The VM was never on it, so there is nothing to keep. To start over:\n  \
-         vgremove -y {GROUP}    (says \"not found\" if it was not made yet)\n  \
-         dd if=/dev/zero of={disk} bs=1M count=1\n  vms setup"
+         vgremove -y {GROUP}    # \"not found\" is fine\n  \
+         pvs {disk} && dd if=/dev/zero of={disk} bs=1M count=1\n  \
+         vms setup\n\
+         Restarted since you saw this? Run `vms setup` again first: disk names can change."
     )
 }
 
