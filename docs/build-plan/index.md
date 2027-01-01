@@ -12,9 +12,9 @@ This page is for the leader agent and for every thread it starts. Background: [t
 |---|---|---|---|---|
 | 1 | Skeleton and CI | Nothing | Merged | `vms` shows the help on Alpine, CI is green |
 | 2 | Test machine | Nothing | Merged | One command gives an Alpine machine you can log in to |
-| 3 | Prepare the host | 1, 2 | Open | The VM's disk is ready and the service runs |
-| 4 | Ubuntu VM | 1, 2 | Busy | `vms ssh` gets you into Ubuntu |
-| 5 | Control the VM | 1, 2 | Busy | Start, stop, restart, status and screen work |
+| 3 | Prepare the host | 1, 2 | Busy | The VM's disk is ready and the service runs |
+| 4 | Ubuntu VM | 1, 2 | Merged | `vms ssh` gets you into Ubuntu |
+| 5 | Control the VM | 1, 2 | Merged | Start, stop, restart, status and screen work |
 | 6 | Release and update | 1, 2 | Merged | An old version updates to a new one, and back |
 | 7 | Break it by hand | 2 | Open | We know what still works with a stuck disk |
 | 8 | Comes back by itself | 3, 4, 5, 7 | Open | Kill the VM, and it returns with evidence |
@@ -271,7 +271,7 @@ The leader does these on a fresh test machine, with what is on `develop`.
 
 | After | Check |
 |---|---|
-| Wave 2 (3, 4 and 5) | `vms setup --yes`, `vms status`, `vms ssh`. This is the first time 3 and 4 run together |
+| Wave 2 (3, 4 and 5) | `vms setup --yes`, `vms status`, `vms ssh`. This is the first time 3 and 4 run together. On the test machine setup asks for one restart: then `reboot` and `vms setup --yes` again |
 | Wave 3 (8, 9 and 10) | Shut the VM down from the inside: it returns. Restore a snapshot: the guard does not get in the way |
 | Wave 4 (11) | An agent in the VM asks for two snapshots: both are replaced, and the VM keeps running |
 
