@@ -69,3 +69,27 @@ Questions that are still open: [open-questions.md](open-questions.md).
 | D44 | You choose the names during setup. By default the host keeps its name and the VM gets the same name with `-vm`: `otter` and `otter-vm`. | [install](plan/install.md) |
 | D45 | vmsitter also runs on a host that is a VM itself, such as a devbox in Proxmox. Nothing is installed on Proxmox. | [install](plan/install.md) |
 | D46 | The MVP is done when it runs on a real box. Adds to D31. | [build plan](build-plan/index.md), [roadmap](plan/roadmap.md) |
+
+## ISO round (2027-01-02)
+
+| # | Decision | Written into |
+|---|---|---|
+| D47 | The ISO comes before graphics cards: ISO in 0.2, graphics in 0.3. Changes the order from D23. | [roadmap](plan/roadmap.md) |
+| D48 | One ISO for everyone. On the stick is a folder `ssh-keys` where you drop your keys. Replaces D20 and answers question 22. | [ISO](plan/iso.md) |
+| D49 | The ISO installs a normal Alpine on the disk, the same host as in the MVP. Running from memory is looked at later, in [issue 5](https://github.com/ianwijma/vmsitter/issues/5). Answers question 21. | [ISO](plan/iso.md), [updates](plan/updates.md) |
+| D50 | The order is: host, vmsitter, Ubuntu. After you press "Erase and install" it asks nothing more. A settings file on the stick can press it for you. | [ISO](plan/iso.md) |
+| D51 | The installer asks step by step, in the console, with a check of everything at the end. | [ISO](plan/iso.md) |
+| D52 | The host keeps 24, 32 or 64 GB of the disk. You choose in the installer, 32 GB is filled in. The VM gets the rest. Extends D24. | [ISO](plan/iso.md), [architecture](plan/architecture.md) |
+| D53 | The VM has the full Ubuntu Desktop, with or without our ISO. Ubuntu Server is only used until that works. Completes D21. | [ISO](plan/iso.md), [install](plan/install.md) |
+| D54 | Ubuntu's own desktop and login manager, not the light one of T3OS. The VM starts straight to the desktop, never locks, and `sudo` needs no password. | [ISO](plan/iso.md) |
+| D55 | The official Ubuntu Desktop is downloaded during the install. It is not on our ISO, so the ISO fits on GitHub Releases. | [ISO](plan/iso.md), [build and release](plan/build-and-release.md) |
+| D56 | The login name in the VM is `agent`. On the host it is `root`. | [ISO](plan/iso.md) |
+| D57 | You tick the tools for the VM in the installer. On: T3 Code, Claude Code, Codex, Git and GitHub CLI, small tools, Google Chrome, Tailscale. Off: Chromium, Docker, VS Code, OpenCode, C compiler and make. Languages are installed when needed. | [ISO](plan/iso.md) |
+| D58 | From T3OS we take the note for agents and the higher limits. | [ISO](plan/iso.md) |
+| D59 | A monitor on the host shows the normal login screen of the console, with addresses, stats and state above it. | [ISO](plan/iso.md) |
+| D60 | Login with the keyboard on the host only works if you choose a password in the installer. SSH takes keys only. | [ISO](plan/iso.md) |
+| D61 | Once graphics cards work, the installer asks what the monitor shows if there is only one card. Completes D8. | [ISO](plan/iso.md), [roadmap](plan/roadmap.md) |
+| D62 | The ISO is built for every release and every week. Confirms D26. | [ISO](plan/iso.md), [build and release](plan/build-and-release.md) |
+| D63 | Seeing the VM's desktop from your own computer comes later. | [ISO](plan/iso.md) |
+| D64 | Setup through a browser comes later, in [issue 8](https://github.com/ianwijma/vmsitter/issues/8). Answers question 24. | [ISO](plan/iso.md) |
+| D65 | A weekly ISO only goes online after the owner approves it. Answers question 28. | [ISO](plan/iso.md), [build and release](plan/build-and-release.md) |

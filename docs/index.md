@@ -28,7 +28,7 @@ How it works inside, and why Rust: [Architecture](plan/architecture.md).
 
 ## Order of work
 
-**Who builds what, and in which order:** [Build plan](build-plan/index.md).
+**Who builds what, and in which order:** [Build plan](build-plan/index.md) for the MVP, and [Build plan: ISO](build-plan-iso/index.md) for what comes after.
 
 | Step | Result | Release |
 |---|---|---|
@@ -38,8 +38,8 @@ How it works inside, and why Rust: [Architecture](plan/architecture.md).
 | 3 | Stats, snapshots and full reset | |
 | 4 | The VM can ask its host for things | |
 | 5 | Releases and updates | **0.1, the MVP** |
-| 6 | Graphics cards, and taking over an existing machine | 0.2 |
-| 7 | Our ISO, with your keys in it | 0.3 |
+| 6 | [Our ISO](plan/iso.md): a stick that installs everything, with Ubuntu Desktop in the VM | 0.2 |
+| 7 | Graphics cards, and taking over an existing machine | 0.3 |
 
 Details and tests per step: [Roadmap](plan/roadmap.md).
 

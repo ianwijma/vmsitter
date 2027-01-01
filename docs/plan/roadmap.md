@@ -4,7 +4,7 @@ Back to [the plan](../index.md).
 
 **Steps 0 to 5 are the MVP.** The [build plan](../build-plan/index.md) splits them into threads that run at the same time. There we go for the happy path first. The "Done when" tests below are the full version, and come after the MVP.
 
-![Steps 0 to 7: proof by hand, one command gives a VM, the VM comes back by itself, look and undo, the VM can ask its host, first release 0.1, graphics cards 0.2, our ISO 0.3.](../diagrams/roadmap.svg)
+![Steps 0 to 7: proof by hand, one command gives a VM, the VM comes back by itself, look and undo, the VM can ask its host, first release 0.1, our ISO 0.2, graphics cards 0.3.](../diagrams/roadmap.svg)
 
 ## Step 0: proof by hand
 
@@ -62,22 +62,25 @@ No code. It runs next to the building, as thread 7. In a test VM: Alpine, libvir
 
 **The MVP is there** once it runs on the real box. **Done when:** that box does real work for two weeks without you losing access to it.
 
-## Step 6: graphics, 0.2
+## Step 6: our ISO, 0.2
+
+- One ISO for everyone, with a folder on the stick for your SSH keys.
+- Six short steps, and then it installs the host, vmsitter and Ubuntu by itself.
+- The VM becomes the full Ubuntu Desktop, with the tools you tick.
+- A monitor on the host shows the addresses, the state and the stats.
+
+Details: [The ISO](iso.md). Who builds it: [threads 20 to 28](../build-plan-iso/index.md).
+
+**Done when:** an empty PC becomes a devbox from one stick. With a settings file on it, nobody touches a keyboard.
+
+## Step 7: graphics, 0.3
 
 - Graphics card to the VM, full-size and built-in.
+- Only one card? Then the installer asks what the monitor shows: the host or the VM.
 - If the card does not come back: restart the machine. Still not? Then start without the card and warn.
 - Take over an existing desktop Linux completely, with a way back in the start menu.
 
 **Done when:** a game test that used to crash the whole machine now only takes down the VM.
-
-## Step 7: our ISO, 0.3
-
-- First: confirm questions 21, 22 and 24.
-- The host as one file, running from memory.
-- Make your own ISO with your keys.
-- Updates of the whole host, with a way back.
-
-**Done when:** USB stick in, machine on, and your agent logs in without anyone touching a keyboard.
 
 ## Later, in no fixed order
 
@@ -89,6 +92,9 @@ No code. It runs next to the building, as thread 7. In a test VM: Alpine, libvir
 | Several disks, each with or without snapshots | One disk is enough to start with |
 | Automatic updates | Only once the way back has proven itself |
 | Web page | The CLI comes first |
+| Setup in a browser | [Issue 8](https://github.com/ianwijma/vmsitter/issues/8) |
+| A host that runs from memory | First find out if it is worth it: [issue 5](https://github.com/ianwijma/vmsitter/issues/5) |
+| See and use the VM's desktop from your own computer | `vms screen` gives a picture for now |
 | Save and move the VM to another machine | |
 | Secure Boot | Needs our own keys in the BIOS |
 | Wi-Fi without a cable | The VM then has no address of its own |

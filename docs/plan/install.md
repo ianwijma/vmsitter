@@ -7,8 +7,8 @@ Back to [the plan](../index.md).
 | Way | For whom | The host is | From |
 |---|---|---|---|
 | **A. A machine of its own** (our advice) | A devbox for agents | Alpine, installed by you | 0.1 (MVP) |
-| **B. Your current Linux** | A PC you already use | Your own Ubuntu-based system or Alpine | 0.1, next to your desktop. 0.2, taken over completely |
-| **C. Our ISO** | Several machines, or no Linux knowledge | Made by us | 0.3 |
+| **B. Your current Linux** | A PC you already use | Your own Ubuntu-based system or Alpine | 0.1, next to your desktop. 0.3, taken over completely |
+| **C. Our ISO** | Everyone with an empty PC | Alpine, installed by our ISO | 0.2 |
 
 After A, B or C you end up with the same thing: the same tool, the same VM.
 
@@ -28,7 +28,7 @@ We still have to measure how much speed that costs.
 |---|---|---|
 | The VM cannot take down the host | Yes | Yes |
 | Other software cannot take down the host | Yes, there is none | No |
-| Still reachable with a stuck disk | A: emergency login. C: fully | Emergency login |
+| Still reachable with a stuck disk | Emergency login | Emergency login |
 
 ## 2. Before you start
 
@@ -74,7 +74,7 @@ One file. `vms setup` asks for what is missing. Everything has a default, except
 | Size of the VM disk | All of the space you chose |
 | Memory for the VM | Everything, minus 1 GB (own machine), 2 GB (own machine with more than 64 GB) or 4 GB (current Linux) |
 | CPU cores | All, the host goes first |
-| What is in the VM | Ready-made Ubuntu |
+| What is in the VM | Ubuntu Server in 0.1. From 0.2 the full [Ubuntu Desktop](iso.md), with the tools you tick |
 | Time of the daily snapshot | 03:00 |
 | May the host restart the whole machine? (question 27) | Yes on its own machine, no on a current Linux |
 
@@ -102,13 +102,13 @@ The ready-made Ubuntu runs this script by itself at first start. For your own IS
 
 - **Ubuntu first.** On another system the script stops and says so. More systems later.
 - **Without the script the VM works too**, but the host then sees less. It says which parts are missing.
-- **For graphics (0.2)** the ready-made Ubuntu probably needs its full kernel. The small cloud kernel left out the AMD driver in earlier versions.
+- **For graphics (0.3)** the VM needs Ubuntu's full kernel. Ubuntu Desktop has that one. The small cloud kernel left out the AMD driver in earlier versions.
 
 **Your own ISO:** the VM starts from it and you see its screen through the host. Keys and the VM script are then up to you. They can also be built into your ISO.
 
 ## 7. Way B: your current Linux
 
-| | Next to your desktop (0.1) | Taken over completely (0.2) |
+| | Next to your desktop (0.1) | Taken over completely (0.3) |
 |---|---|---|
 | Your desktop | Keeps working | Switched off |
 | Graphics card | Stays with the host | Goes to the VM |
@@ -122,27 +122,11 @@ Extra checks here:
 - **Other VMs:** we only touch our own VM, never yours.
 - **Your system updates** stay yours. We never change them.
 
-## 8. Way C: our ISO (0.3)
+## 8. Way C: our ISO (0.2)
 
-You make your own ISO on your own computer (question 22):
+One ISO for everyone. You put it on a USB stick, drop your SSH keys in a folder on that stick, and answer six short steps. The machine does the rest: the host, vmsitter, and a VM with Ubuntu Desktop.
 
-![vmsitter combines the official ISO with your settings and SSH keys. You put your ISO on a USB stick, the machine installs itself, and your agent logs in.](../diagrams/own-iso.svg)
-
-**When does it install without asking?** Only if all of this is true:
-
-- There is exactly one internal disk, or your settings name the disk.
-- The disk is empty, or your settings say it may be wiped.
-- vmsitter is not on it yet.
-
-Otherwise it waits. Because your keys are already in it, **your agent can log in to the installer and answer there**. A page in the browser could be added on top later (question 24).
-
-**Good to know**
-
-- **USB stick still in?** The installer sees that it is already done and starts from the disk. Otherwise it would wipe the machine again at every restart.
-- **Is vmsitter already on it?** Then it offers to repair the host and keep the VM.
-- **Finding the machine:** it shows its address on the screen and announces its name on the network.
-- **Secrets:** anyone with your ISO can read what is in it. SSH keys of the public kind are fine, passwords are not.
-- **Secure Boot** must be off in the first version.
+Everything about it: [The ISO](iso.md).
 
 ## 9. Removing it (Z)
 

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 430" width="480" height="430" role="img" aria-labelledby="title desc">
+  <title id="title">From USB stick to a working VM</title>
+  <desc id="desc">1: put the ISO on a stick and your keys in the folder. 2: start the machine and answer the steps. From here it goes by itself. 3: it installs Alpine and vmsitter and restarts. 4: it downloads Ubuntu and installs it in the VM. 5: the screen shows both addresses.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .panel { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; stroke-linejoin: round; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .panel { fill: #262d31; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="429" rx="14"/>
+  <rect class="panel" x="16" y="164" width="448" height="250" rx="14"/>
+  <path class="line" d="M52 46V370"/>
+
+  <circle class="dot" cx="52" cy="46" r="18"/><text class="number" x="52" y="52">1</text>
+  <text class="name" x="88" y="42">You make the stick</text>
+  <text class="soft" x="88" y="65">and drop your SSH keys on it</text>
+
+  <circle class="dot" cx="52" cy="116" r="18"/><text class="number" x="52" y="122">2</text>
+  <text class="name" x="88" y="112">You answer the steps</text>
+  <text class="soft" x="88" y="135">everything is filled in already</text>
+
+  <text class="soft" x="88" y="194">From here it goes by itself</text>
+
+  <circle class="dot" cx="52" cy="230" r="18"/><text class="number" x="52" y="236">3</text>
+  <text class="name" x="88" y="226">Alpine and vmsitter</text>
+  <text class="soft" x="88" y="249">you can log in to the host</text>
+
+  <circle class="dot" cx="52" cy="300" r="18"/><text class="number" x="52" y="306">4</text>
+  <text class="name" x="88" y="296">Ubuntu Desktop in the VM</text>
+  <text class="soft" x="88" y="319">download, install, your tools</text>
+
+  <circle class="dot" cx="52" cy="370" r="18"/><text class="number" x="52" y="376">5</text>
+  <text class="name" x="88" y="366">The screen shows both</text>
+  <text class="soft" x="88" y="389">the addresses of host and VM</text>
+</svg>

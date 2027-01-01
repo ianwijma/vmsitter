@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 1010" width="640" height="1010" role="img" aria-labelledby="title desc">
+  <title id="title">Three steps of the installer</title>
+  <desc id="desc">Text in the console. Space: the host keeps 24, 32 or 64 GB, and the VM gets the rest. Tools: a list of twelve tools, seven are ticked. Check: a summary, the disk that will be erased, and the button Erase and install.</desc>
+  <style>
+    text { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 15px; fill: #d8dcde; }
+    .soft { fill: #98a1a6; }
+    .white { fill: #ffffff; font-weight: 700; }
+    .blue { fill: #8fabf5; }
+    .warn { fill: #f0b85a; font-weight: 700; }
+    .end { text-anchor: end; }
+    .screen { fill: #000000; stroke: #30383c; }
+    .line { stroke: #4a5359; stroke-width: 1.500; }
+    .here { fill: #24345f; }
+  </style>
+
+  <!-- Space -->
+  <rect class="screen" x=".5" y=".5" width="639" height="279" rx="10"/>
+  <text class="white" x="24" y="36">Install vmsitter</text><text class="soft end" x="616" y="36">Step 3 of 6: <tspan class="blue">Space</tspan></text>
+  <path class="line" d="M24 52H616"/>
+  <text class="white" x="24" y="86">How much disk does the host keep?</text>
+  <text class="soft" x="24" y="110">The VM gets the rest of your 1 TB.</text>
+  <text x="24" y="146"><tspan class="soft">( )</tspan> 24 GB</text><text class="soft" x="150" y="146">slim</text><text class="end" x="616" y="146">926 GB for the VM</text>
+  <rect class="here" x="16" y="156" width="608" height="28"/>
+  <text x="24" y="175"><tspan class="blue">(o)</tspan> 32 GB</text><text class="soft" x="150" y="175">normal</text><text class="end" x="616" y="175">918 GB for the VM</text>
+  <text x="24" y="204"><tspan class="soft">( )</tspan> 64 GB</text><text class="soft" x="150" y="204">roomy</text><text class="end" x="616" y="204">886 GB for the VM</text>
+  <path class="line" d="M24 228H616"/>
+  <text class="soft" x="24" y="256">Arrows: choose  ·  Enter: next  ·  Esc: back</text>
+
+  <!-- Tools -->
+  <g transform="translate(0 296)">
+    <rect class="screen" x=".5" y=".5" width="639" height="351" rx="10"/>
+    <text class="white" x="24" y="36">Install vmsitter</text><text class="soft end" x="616" y="36">Step 5 of 6: <tspan class="blue">Tools</tspan></text>
+    <path class="line" d="M24 52H616"/>
+    <text class="white" x="24" y="86">Which tools do you want in the VM?</text>
+    <rect class="here" x="16" y="102" width="296" height="28"/>
+    <text x="24" y="121"><tspan class="blue">[x]</tspan> T3 Code</text>
+    <text x="24" y="149"><tspan class="blue">[x]</tspan> Claude Code</text>
+    <text x="24" y="177"><tspan class="blue">[x]</tspan> Codex</text>
+    <text x="24" y="205"><tspan class="blue">[x]</tspan> Git and GitHub CLI</text>
+    <text x="24" y="233"><tspan class="blue">[x]</tspan> Small tools</text>
+    <text x="24" y="261"><tspan class="blue">[x]</tspan> Google Chrome</text>
+    <text x="336" y="121"><tspan class="blue">[x]</tspan> Tailscale</text>
+    <text x="336" y="149"><tspan class="soft">[ ]</tspan> Chromium</text>
+    <text x="336" y="177"><tspan class="soft">[ ]</tspan> Docker</text>
+    <text x="336" y="205"><tspan class="soft">[ ]</tspan> VS Code</text>
+    <text x="336" y="233"><tspan class="soft">[ ]</tspan> OpenCode</text>
+    <text x="336" y="261"><tspan class="soft">[ ]</tspan> C compiler and make</text>
+    <path class="line" d="M24 294H616"/>
+    <text class="soft" x="24" y="324">Space bar: on or off  ·  Enter: next  ·  Esc: back</text>
+  </g>
+
+  <!-- Check -->
+  <g transform="translate(0 664)">
+    <rect class="screen" x=".5" y=".5" width="639" height="345" rx="10"/>
+    <text class="white" x="24" y="36">Install vmsitter</text><text class="soft end" x="616" y="36">Step 6 of 6: <tspan class="blue">Check</tspan></text>
+    <path class="line" d="M24 52H616"/>
+    <text class="white" x="24" y="86">Is this right?</text>
+    <text class="soft" x="24" y="118">Name</text><text x="130" y="118">otter, and otter-vm for the VM</text>
+    <text class="soft" x="24" y="142">Network</text><text x="130" y="142">automatic</text>
+    <text class="soft" x="24" y="166">Space</text><text x="130" y="166">32 GB for the host, 918 GB for the VM</text>
+    <text class="soft" x="24" y="190">SSH keys</text><text x="130" y="190">3 from the stick: laptop, desktop, phone</text>
+    <text class="soft" x="24" y="214">Password</text><text x="130" y="214">none, so no login with the keyboard</text>
+    <text class="soft" x="24" y="238">Tools</text><text x="130" y="238">7 chosen</text>
+    <text class="warn" x="24" y="274">Will be erased: Samsung SSD, 1 TB, with Windows</text>
+    <text x="40" y="314">Back</text>
+    <rect x="120" y="294" width="186" height="30" fill="#4468cf"/><text class="white" x="136" y="314">Erase and install</text>
+  </g>
+</svg>

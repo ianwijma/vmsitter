@@ -1,0 +1,187 @@
+# vmsitter: the build plan for the ISO
+
+**Goal: release 0.2. USB stick in, six steps, and the machine does the rest.**
+
+This page is for the leader agent and for every thread it starts. It comes after the [build plan of the MVP](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan/index.md), which has threads 1 to 19. Background: [what the ISO becomes](https://github.com/ianwijma/vmsitter/blob/develop/docs/plan/iso.md) and [the decisions](https://github.com/ianwijma/vmsitter/blob/develop/docs/decisions.md), D47 to D65.
+
+![Four waves. Wave 1, next to the MVP: room next to Alpine, the stick, the installer steps, the login screen. Wave 2, after thread 12: Ubuntu Desktop and the host install. Wave 3: the tools, and the release. Wave 4: the real box.](waves.svg)
+
+## 1. All threads
+
+| # | Thread | Needs | Status | Works when |
+|---|---|---|---|---|
+| 20 | Room next to Alpine | 3 | Open | `vms setup` uses the empty part of a disk that Alpine is on |
+| 21 | The stick | 3, 6 | Open | The ISO starts, and finds a key that you put on the stick |
+| 22 | The installer steps | 3 | Open | You walk through the steps, and the right settings come out |
+| 23 | Ubuntu Desktop | 12 | Open | The VM starts straight to the desktop |
+| 24 | Install the host | 12, 20, 21, 22 | Open | From the stick to a working `vms status` |
+| 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
+| 26 | The login screen | 5, 9 | Open | A monitor on the host shows both addresses |
+| 27 | Build and release the ISO | 23, 24 | Open | A tag gives a tested ISO in the draft release |
+| 28 | Real box | 20 to 27 and the owner | Open | **An empty PC becomes a devbox from one stick** |
+
+- **The "Needs" column is the rule, the waves are only the picture.** A thread may start as soon as everything it needs is on `develop`.
+- **Only direct needs are listed.** 12 is the full run of the MVP, and needs nearly everything before it.
+- **The longest chain is four threads:** 21 or 22, then 24, 27, 28. Help that chain first when something has to wait.
+
+## 2. For the leader
+
+1. **Work as in the build plan of the MVP**, sections 2 and 3: the same way to start, review and merge, and the same rules for every thread. First message: "Do thread N from `docs/build-plan-iso/index.md`. Read section 3 there, and sections 3 and 4 of `docs/build-plan/index.md` first."
+2. **The MVP goes first.** These threads only use a machine that no MVP thread is waiting for.
+3. **20, 21, 22 and 26 can start before the MVP is done.** They have their own files. 22 needs no KVM, so it fits on a machine without it.
+4. **Do not merge any of these while thread 12 runs.** It tests the whole MVP and fixes things in every file.
+5. **Thread 13 needs 20 too, if its box has one disk.** Setup now only takes a whole, empty disk.
+6. **Keep the Status column up to date:** Open, Busy, In review, Merged, Stuck. Only the leader edits this page.
+7. **Do the wave checks** in section 5 on a fresh test machine.
+8. **Ask the owner only** about new design choices, a change of a decision, the stick on Windows or Mac (21), and thread 28.
+9. **Never publish a release or a weekly ISO.** The owner does that.
+
+## 3. Extra agreements
+
+These come on top of section 4 in the build plan of the MVP.
+
+| What | Agreement |
+|---|---|
+| Name of the drive on the stick | `VMSITTER`, with `ssh-keys/`, `settings.toml` and `README.txt` |
+| Recipe of the ISO | `image/build.sh`, runs in Docker. Ends with one file in `dist/` |
+| Settings on the stick | The same file as `/etc/vmsitter/settings.toml`, plus `unattended` and `erase`. Those two are not copied to the host |
+| New settings | `tools` (a list of names), `host_disk_gb` (24, 32 or 64), `time_zone`, `host_address`, `vm_address`, `gateway`, `dns`. Empty addresses mean automatic |
+| Names of the tools | `t3-code`, `claude-code`, `codex`, `git`, `small-tools`, `chrome`, `tailscale`, `chromium`, `docker`, `vs-code`, `opencode`, `c-compiler` |
+| Layout of the disk | 1: start part. 2: host, 24, 32 or 64 GB, label `vmsitter-host`. 3: empty, for the VM |
+| User in the VM | `agent`, with number 1000 |
+| Where setup is | One line in `/run/vmsitter/progress`, for example `Downloading Ubuntu, 42%`. Setup writes it, the login screen shows it |
+| The Ubuntu ISO | `/var/lib/vmsitter/images/`. It stays there for a wipe |
+
+## 4. The briefs
+
+### Thread 20: room next to Alpine
+
+- **Needs:** 3.
+- **Files:** `src/disk.rs`, `src/check.rs`.
+- **Build:** setup also accepts an empty partition, and it finds free space behind the last partition and makes one there. Only on a GPT disk. Everything else on the disk stays as it is.
+- **Test:** this can destroy data, so it gets tests, like thread 3. A partition with something on it, a mounted one, and a disk without free space are refused.
+- **Done when:** a test machine with Alpine on 32 GB of a 120 GB disk, and no second disk, ends with a working `vms setup --yes`.
+
+### Thread 21: the stick
+
+- **Needs:** 3 (which packages), 6 (our program as one file).
+- **Files:** `image/`.
+- **Build:**
+  - `image/build.sh` makes the ISO in Docker: Alpine's kernel and start system, the packages for the host as a local package source, and our program.
+  - It starts on old BIOS and on UEFI. Secure Boot is left out.
+  - The writable drive is a FAT partition behind the ISO: `xorriso ... -partition_offset 16 -append_partition 2 0x0c drive.img`. Tried by hand: a file you add later can be read, and the ISO stays good.
+  - After the start it reads the keys and settings, and starts `vmsitter install` on the screen. Until thread 22 is there, it shows what it found.
+  - Start menu: install, start the host from the disk, rescue. If a partition with the label `vmsitter-host` exists, starting that one is the default, after 10 seconds.
+- **Done when:** it starts in QEMU as a USB drive, on BIOS and UEFI, and shows a key that was added after the ISO was written.
+- **Watch out:**
+  - Use `linux-lts` with the firmware for network and graphics cards only. All firmware together is very large.
+  - Look for `ssh-keys` on other USB partitions too, for Ventoy.
+- **The owner tries it** on Windows or a Mac: does the drive show up?
+
+### Thread 22: the installer steps
+
+- **Needs:** 3 (settings, list of disks).
+- **Files:** `src/installer.rs`, and its own part of `src/settings.rs`.
+- **Build:** `vmsitter install`: the steps from [the plan](https://github.com/ianwijma/vmsitter/blob/develop/docs/plan/iso.md), in the console, like the picture there. At the end it gives the settings and the disk to one function, `install_host`, which thread 24 fills in.
+  - `--try` walks through everything and only prints the result. So you can build it in any terminal.
+  - Space: three choices for the host, 24, 32 or 64 GB, with what the VM gets next to each. The VM's number is the real one, after the 5% spare. A choice that leaves the VM less than 64 GB is not offered.
+  - Keys: `.pub` files and `authorized_keys`. A private key is refused. Without keys: a GitHub name, from `github.com/<name>.keys`.
+  - `unattended = true` skips the steps, but only with `disk`, and with `erase = true` if that disk is not empty.
+- **Test:** `unattended` with a disk that is not empty and without `erase = true` is refused.
+- **Done when:** the steps give the right settings, and "Back" works everywhere.
+- **Watch out:** the Linux console knows 16 colours and few characters. Try it on the real console of a test machine, not only over SSH.
+
+### Thread 23: Ubuntu Desktop
+
+- **Needs:** 12, because it changes the same files as the MVP.
+- **Files:** `src/create.rs`, `guest/`.
+- **Start from** [`proof/user-data`](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/proof/user-data) and [`proof/finish.sh`](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/proof/finish.sh). They were tested as they are. Delete the folder when they are in the code.
+- **Build:**
+  - Download the newest `ubuntu-26.04*-desktop-amd64.iso`, found in `SHA256SUMS` on `releases.ubuntu.com/26.04`. Keep it for a wipe. Room for it is part of the check.
+  - Start the VM once from the kernel and initrd on that ISO (`/casper/vmlinuz` and `/casper/initrd`), with `autoinstall` on the start line, the ISO as a DVD, and a second DVD named `cidata` with our answers. It switches itself off when it is done. Then start it from its disk.
+  - `vms setup` makes this VM everywhere. Ubuntu Server goes out of the code.
+  - Name, keys, time zone and fixed address come from the settings.
+  - Write each step to the progress file from section 3.
+  - `vms ssh` logs in as `agent`, and the host's own key goes to that user.
+  - A VM that is there already stays as it is. It becomes a desktop at the next wipe.
+  - `vms wipe` takes the same road.
+- **Done when:** `vms setup --yes` ends at a desktop without a click, `vms screen` shows it, `vms ssh` works, and a wipe gives the same again without a download.
+- **Learned from the test:**
+  - Without `autoinstall` on the start line Ubuntu asks for a yes before it erases.
+  - Without `id: ubuntu-desktop` you get the small desktop.
+  - SSH and the guest agent are not on the ISO. Supply `openssh-server`, `openssh-sftp-server`, `openssh-client`, `qemu-guest-agent`, `ubuntu-virt` and `ubuntu-helper-virt-hwe`.
+  - The installer can take 90 seconds to switch itself off at the end. That is normal.
+  - The welcome window has two services. Mask both.
+  - The password store says it is locked until an app uses it. It then opens without a question.
+  - The picture of the screen can be old during the first half minute.
+  - The VM had 6 GB. Give the test machine at least 8 GB.
+- **Try this first:** SSH over the direct line (vsock). That part was not tested with Ubuntu Desktop.
+
+### Thread 24: install the host
+
+- **Needs:** 12, 20 (the third partition), 21 (the stick), 22 (the steps).
+- **Files:** `src/install_host.rs`, `image/`.
+- **Build:**
+  - Check first: virtualization, memory, disk size, network cable, internet. Nothing is written before that.
+  - Split the disk, install Alpine from the stick's own packages with `setup-disk -m sys` on a mounted folder, put in our program, the settings and the keys.
+  - The host's network: automatic, or the fixed address from the settings.
+  - SSH with keys only. The password is for the keyboard only. None chosen? Then root's password is locked.
+  - Restart. At the first start a service runs `vms setup --yes` until it has worked once.
+  - Alpine's package source is set to the internet for later updates.
+- **Test:** only the chosen disk is touched.
+- **Done when:** an empty test machine with one disk goes from the stick to `vms status` "running", without a keyboard. The plug pulled during the download: it goes on by itself.
+
+### Thread 25: tools and the note for agents
+
+- **Needs:** 23. The names are in section 3, so it does not have to wait for 22.
+- **Files:** `guest/tools.sh`, `guest/AGENTS.md`, `guest/limits.sh`, and one call in `src/create.rs`.
+- **Build:**
+  - Each tool is a small function with its official way to install. One retry. A failed tool does not stop the others, and goes into `attention/tools`.
+  - The note goes to `/etc/claude-code/CLAUDE.md`, and for Codex into `/etc/codex/managed_config.toml`. At most 15 lines.
+  - The limits: `kernel.apparmor_restrict_unprivileged_userns = 0`, more `fs.inotify` watches, more open files, and `/tmp` on the disk.
+- **Done when:** all twelve tools install, Chrome starts with its sandbox, and Claude Code knows without being told that it may use `sudo`.
+- **Watch out:** if you copy code from T3OS, keep its MIT licence text with it.
+
+### Thread 26: the login screen
+
+- **Needs:** 5 (status), 9 (`stats.json`).
+- **Files:** `src/console.rs`, `packaging/`, and one job in `src/service.rs`.
+- **Build:** once a minute the service writes the text from the picture to `/run/vmsitter/issue`. `agetty` shows it on the first console with `--issue-file`, and `agetty --reload` refreshes it. That leaves it alone while somebody is typing. No password? Then no login line, but the sentence about SSH.
+- **Done when:** a picture of the test machine's screen shows it, and a new address shows up within a minute.
+- **Watch out:** Alpine's own login program cannot do this. Install the `agetty` package. Text from the VM, such as its name, must not be able to send control characters to the screen.
+
+### Thread 27: build and release the ISO
+
+- **Needs:** 23, 24.
+- **Files:** `.github/workflows/iso.yml`, and one step in `release.yml`.
+- **Build:**
+  - Every release: build the ISO, test it, add it to the draft with its checksum.
+  - Every week: build with the newest Alpine packages. The list of packages is the same as last time? Stop. Otherwise test it, check the list for known security holes, and wait for the owner's approval. Then add it to the newest release as `vmsitter-<version>-<date>.iso`.
+  - Test: from the stick to a running service, in a test machine on GitHub. Ubuntu Desktop is tested in a separate job, straight on GitHub's machine, because a VM in a VM in a VM may not start there.
+- **Done when:** a tag gives a draft with a tested ISO, and the weekly run stops by itself when nothing changed.
+- **Watch out:** never make a weekly release of its own. `install.sh` and `vms update` take the newest release, and would find no program there.
+
+### Thread 28: real box
+
+- **Needs:** everything above, **and the owner:** a PC that may be erased, a stick, and a yes to publish.
+- **Do:** add the stick and its settings file to `skill/SKILL.md`. Then write the stick as the owner would, install, connect a monitor, and let an agent work in the VM.
+- **Done when:** it works without help from us. Then prepare 0.2 as a draft release.
+
+## 5. Wave checks
+
+The leader does these on a fresh test machine, with what is on `develop`.
+
+| After | Check |
+|---|---|
+| Wave 1 (20, 21, 22 and 26) | Start the ISO with a key on the stick and walk through the steps. Nothing is erased yet. `vms setup --yes` works on a machine with one disk |
+| Wave 2 (23 and 24) | From the stick to the Ubuntu desktop in one go, on a machine with one empty disk. Then `vms wipe`, and the desktop is back without a download |
+| Wave 3 (25 and 27) | Install with every tool ticked, from the ISO that GitHub built |
+
+## 6. After 0.2
+
+| What | Where |
+|---|---|
+| Graphics cards, 0.3. The installer then asks what the monitor shows if there is only one card | Thread 18 in the build plan of the MVP |
+| Signatures, before anyone else installs it. Also for the ISO | Thread 16 there |
+| A host that runs from memory | [Issue 5](https://github.com/ianwijma/vmsitter/issues/5) |
+| Setup in a browser | [Issue 8](https://github.com/ianwijma/vmsitter/issues/8) |
