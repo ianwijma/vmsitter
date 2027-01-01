@@ -38,7 +38,14 @@ This page is for the leader agent and for every thread it starts. It comes after
 
 ## 3. Extra agreements
 
-These come on top of section 4 in the build plan of the MVP.
+**Hard rule from the owner: no machine may be wiped while we build this.**
+
+- Run the installer, `vms setup`, `vms wipe` and every disk command only inside a QEMU test machine whose disks are image files. Never on the machine you work on, and never on another real machine over SSH. Only `vmsitter install --try` may run elsewhere, because it writes nothing.
+- Never give a real disk (`/dev/sd*`, `/dev/nvme*`) to QEMU or Docker, and never use `docker run --privileged` or `--device`.
+- Never write the ISO to a real USB stick. The owner does that.
+- On a real box only the owner starts the installer and confirms the erase (threads 13 and 28).
+
+The agreements below come on top of section 4 in the build plan of the MVP.
 
 | What | Agreement |
 |---|---|
