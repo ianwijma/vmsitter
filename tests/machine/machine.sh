@@ -90,7 +90,9 @@ remote() {
     local dir=$1 port
     shift
     read -r port _ <"$dir/ports"
-    ssh -i "$KEY" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    # Only the test key: your own keys and SSH settings would get in the way.
+    ssh -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes \
+        -i "$KEY" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
         -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 root@127.0.0.1 "$@"
 }
 
@@ -394,7 +396,7 @@ copy)
     [ $# -ge 2 ] || die "use: $0 copy FILE... DIR"
     must_run
     read -r port _ <"$DIR/ports"
-    scp -q -r -i "$KEY" -P "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    scp -q -r -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes -i "$KEY" -P "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
         -o LogLevel=ERROR -o ConnectTimeout=5 "${@:1:$#-1}" "root@127.0.0.1:${!#}"
     ;;
 down)
