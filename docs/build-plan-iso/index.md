@@ -44,6 +44,9 @@ This page is for the leader agent and for every thread it starts. It comes after
 - Never give a real disk (`/dev/sd*`, `/dev/nvme*`) to QEMU or Docker, and never use `docker run --privileged` or `--device`.
 - Never write the ISO to a real USB stick. The owner does that.
 - On a real box only the owner starts the installer and confirms the erase (threads 13 and 28).
+- Test machines and made-up disks belong on the one machine that the leader names, never on a desktop that people use. Elsewhere only the screens and `--try`.
+- Keep the SSH keys of the machine you work on away from every test. Use a throwaway key per test machine, no SSH agent, no `ssh -A`, and never mount `~/.ssh`. Do not log in to another real machine.
+- **Guard in the program (22 and 24):** `vmsitter install` refuses to write to a disk unless the machine was started from our ISO. The function that writes checks it, and there is a test for the refusal.
 
 The agreements below come on top of section 4 in the build plan of the MVP.
 
