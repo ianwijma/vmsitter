@@ -17,7 +17,8 @@ const MARGIN: &str = "  ";
 
 const PLAIN: &str = "\x1b[0m";
 const BOLD: &str = "\x1b[1m";
-const SOFT: &str = "\x1b[90m";
+// Light grey. The dark grey (90) is hard to read on the console.
+const SOFT: &str = "\x1b[37m";
 const BLUE: &str = "\x1b[94m";
 const WARN: &str = "\x1b[1;93m";
 const HERE: &str = "\x1b[44;1;97m";
