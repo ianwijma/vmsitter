@@ -16,12 +16,12 @@ This page is for the leader agent and for every thread it starts. Background: [t
 | 4 | Ubuntu VM | 1, 2 | Merged | `vms ssh` gets you into Ubuntu |
 | 5 | Control the VM | 1, 2 | Merged | Start, stop, restart, status and screen work |
 | 6 | Release and update | 1, 2 | Merged | An old version updates to a new one, and back |
-| 7 | Break it by hand | 2 | First half merged | We know what still works with a stuck disk |
+| 7 | Break it by hand | 2 | Busy with the second half | We know what still works with a stuck disk |
 | 8 | Comes back by itself | 3, 4, 5, 7 | Merged | Kill the VM, and it returns with evidence |
 | 9 | Stats | 3, 4 | Merged | You see now and the last hour |
 | 10 | Snapshots and wipe | 3, 4, 5 | Merged | Break the VM, restore it, it works again |
 | 11 | `vms` inside the VM | 9, 10 | Merged | An agent in the VM makes a snapshot |
-| 12 | Full run | 6, 8, 11 | Busy | An agent installs everything with only the skill |
+| 12 | Full run | 6, 8, 11 | Merged | An agent installs everything with only the skill |
 | 13 | Real box | 12 and the owner | Open | **The MVP runs on real hardware** |
 | 14 | Devbox in Proxmox | 12 and the owner | Open | A devbox guards its own work VM |
 
