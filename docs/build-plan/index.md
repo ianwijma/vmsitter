@@ -16,7 +16,7 @@ This page is for the leader agent and for every thread it starts. Background: [t
 | 4 | Ubuntu VM | 1, 2 | Merged | `vms ssh` gets you into Ubuntu |
 | 5 | Control the VM | 1, 2 | Merged | Start, stop, restart, status and screen work |
 | 6 | Release and update | 1, 2 | Merged | An old version updates to a new one, and back |
-| 7 | Break it by hand | 2 | Busy with the second half | We know what still works with a stuck disk |
+| 7 | Break it by hand | 2 | Merged | We know what still works with a stuck disk |
 | 8 | Comes back by itself | 3, 4, 5, 7 | Merged | Kill the VM, and it returns with evidence |
 | 9 | Stats | 3, 4 | Merged | You see now and the last hour |
 | 10 | Snapshots and wipe | 3, 4, 5 | Merged | Break the VM, restore it, it works again |
@@ -277,7 +277,7 @@ The leader does these on a fresh test machine, with what is on `develop`.
 
 ## 7. After the MVP
 
-**Next is the ISO, release 0.2.** It has its own page with briefs: [the build plan for the ISO](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/index.md), threads 20 to 28. Four of them can already start next to the MVP.
+**Next is the ISO, release 0.2.** It has its own page with briefs: [the build plan for the ISO](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/index.md), threads 20 to 28.
 
 The others have no briefs yet. First see how the MVP does.
 
@@ -288,3 +288,14 @@ The others have no briefs yet. First see how the MVP does.
 | 17 | Ubuntu as host, and removing vmsitter again | 12 | |
 | 18 | Graphics cards (0.3) | 28 | |
 | 19 | Our own ISO (0.2) | | Now threads 20 to 28, on [its own page](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/index.md) |
+
+**Seen during the MVP, small, for later:**
+
+| What | Seen in |
+|---|---|
+| Under full load 1 in 40 logins to the host takes longer than 2 seconds. Try giving the host priority over the VM | 7 |
+| The pool was not checked for over a minute, because `lvs` hung while the test machine froze | 7 |
+| Making the pool or the VM's disk sometimes fails on a busy machine. Setup tries again and shows the error. The cause is not known | 3 |
+| After a kernel panic the VM is only reset after 10 minutes of silence. The console already shows the panic | 8, 12 |
+| The service log has no times | 12 |
+| `vms ssh` and `vms status` show raw errors when the VM is dead | 12 |
