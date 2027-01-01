@@ -10,8 +10,10 @@ Back to [the plan](../index.md). This is thread 7 of the [build plan](../build-p
 | VM's disk stuck: can QEMU be stopped? | **No.** It ends when the disk comes back |
 | libvirt stuck: can we stop the VM without it? | **Yes**, by killing QEMU |
 | libvirt stuck: can we start the VM without it? | **No.** But we can repair libvirt without touching a running VM |
+| VM under full load: does SSH to the host answer within 2 s? | **Mostly, not always.** 13 of 552 logins took longer, the worst 6.4 s. None failed |
+| VM inside a VM: how much slower? | One level deeper, a build took **about 1.6×** as long. Small reads and writes were **3 to 7×** slower |
 
-**Measured on the test machine:** Alpine, libvirt 12.9.0, a tiny Alpine VM inside a VM, with the same disk settings as the real VM. "Stuck" is `dmsetup suspend`: reads and writes wait and never fail. Most rounds ran once for each disk. A real broken disk can behave differently.
+**Sections 1 and 2 were measured on the test machine:** Alpine, libvirt 12.9.0, a tiny Alpine VM inside a VM, with the same disk settings as the real VM. "Stuck" is `dmsetup suspend`: reads and writes wait and never fail. Most rounds ran once for each disk. A real broken disk can behave differently.
 
 ## 1. The VM's disk is stuck
 
@@ -111,7 +113,96 @@ Take the lock. Do nothing if `stopped` or `disabled` is there.
 - Pausing the VM goes through libvirt. If libvirt does not answer, repair it first (step 2).
 - A pool that is really full was **not measured**. `dmsetup suspend` is a different thing.
 
-## Not measured yet
+## 3. Full load for 30 minutes
 
-- 30 minutes of full CPU, memory, disk and network, with 1 GB for the host.
-- Speed of a VM inside a VM.
+A real Ubuntu 26.04 VM made by `vms setup`, on a test machine with 4 GB and 4 CPUs. The VM had 2.7 GB, so the host kept 1 GB. The test machine is a VM on a 24-CPU computer, which is itself a VM. So the host here is already one level deep.
+
+### Was it really loaded?
+
+| What | Load | In `vms stats`, over 31 minutes |
+|---|---|---|
+| CPU | `stress-ng`, 4 workers | 88 to 99 % every minute |
+| Memory | `stress-ng`, 2 × 1 GB | 2.5 of 2.7 GB used most of the time |
+| Disk | `fio`, random 4 KiB and sequential 1 MiB, no cache | 47 GiB read, 47 GiB written |
+| Network | SSH streams both ways, from outside the VM | in 24 to 36 MiB/s, out 28 to 44 MiB/s |
+
+### SSH to the host
+
+A new login every few seconds.
+
+| Login from | Logins | Typical | 95 % | Worst | Over 2 s | Failed |
+|---|---|---|---|---|---|---|
+| Outside, no load (before) | 25 | 0.14 s | | 0.15 s | 0 | 0 |
+| Outside, full load | 552 | 0.16 s | 1.13 s | 6.4 s | **13** | 0 |
+| The host itself, full load | 336 | 0.16 s | 0.34 s | 6.0 s | **4** | 0 |
+
+The login from the host itself does not use the virtual network, so the slow ones are not only the network's fault. We did not look for the cause.
+
+### The host
+
+| What | Result |
+|---|---|
+| `vms status` every minute | 31 of 31: running, healthy. Slowest 3.9 s |
+| Lowest free memory | 585 MB available (175 MB unused) |
+| Memory stall | 0 |
+| CPU stall, `some`, 10 s average | typical 21 %, worst 44 % |
+| Disk stall, 10 s average | `some`: typical 88 %, worst 99 %. `full`: worst 5 % |
+| The guard | Did nothing, which is right: same QEMU all the time, no crash saved, nothing in `attention/` |
+
+The computer under the test machine was also used by others: load 6 to 16 on 24 CPUs, including this test.
+
+## 4. Speed of a VM inside a VM
+
+The same compiler and `fio` files at every level, all with Ubuntu 26.04 programs, 4 CPUs.
+
+| Level | What | Memory | Disk |
+|---|---|---|---|
+| A | The computer, itself a VM, held to 4 CPUs | 46 GB | Its own file system |
+| B | The test machine, a VM on A. `vms` VM off. A `chroot` with the files of C | 4 GB | A file on A |
+| C | The Ubuntu VM inside B | 2.7 GB | `vms` thin disk, inside a file on A |
+
+Three rounds, A, B and C in turn, never two at once. The computer was busy with other work: load 7 to 25 on 24 CPUs. B and C do not use the cache of A for their disks (`cache=none`).
+
+### Build vmsitter (release, from scratch)
+
+| | A | B | C | C compared to B |
+|---|---|---|---|---|
+| Busy computer, middle of 3 | 18.8 s | 19.6 s | 30.6 s | 1.6× as long |
+| Quieter computer (load about 4), once | 15.8 s | 15.5 s | 25.4 s | 1.6× as long |
+
+### Disk, without the cache
+
+Middle of 3 runs of 20 s, with the lowest and highest.
+
+| Test | A | B | C |
+|---|---|---|---|
+| Sequential read, MiB/s | 5950 (4930 to 6320) | 3910 (3740 to 4500) | 1750 (1710 to 1790) |
+| Sequential write, MiB/s | 7560 (5110 to 8050) | 144 (19 to 154) | 253 (173 to 1410) |
+| Random read 4 KiB, 32 at once, per second | 112 000 (107 000 to 114 000) | 45 900 (500 to 53 700) | 6500 (6200 to 7300) |
+| Random write 4 KiB, 32 at once, per second | 6400 (5900 to 94 000) | 5000 (1100 to 24 600) | 1400 (690 to 1600) |
+| Random read 4 KiB, one at a time, per second | 22 300 (20 900 to 23 200) | 7300 (6700 to 9200) | 1030 (830 to 1060) |
+| Random write 4 KiB, one at a time, per second | 4400 (3800 to 6400) | 2600 (1800 to 3400) | 800 (670 to 900) |
+
+**Writes swing a lot**, on A too. Trust the reads more than the writes.
+
+### For a devbox in Proxmox
+
+| In this test | In Proxmox |
+|---|---|
+| A | The devbox itself |
+| B | The work VM inside the devbox |
+| C | One level deeper than the plan needs |
+
+- **Build:** from A to B it cost almost nothing. One level further it took 1.6× as long. We expect a devbox's work VM to be like the first step.
+- **Disk:** from A to B, reads already lost a third to two thirds. Sequential writes were far slower. Small writes were too uneven to say how much.
+- **Not the same setup:** Proxmox normally gives a VM a block disk, not a file, and the work VM also goes through the `vms` thin disk. Thread 14 has to measure the real thing.
+
+### Seen during the disk test
+
+| What | Note |
+|---|---|
+| The test machine (B) stopped answering SSH for up to a few minutes | While `fio` ran in B or C |
+| Its kernel reported a stuck CPU 3 times (`rcu` stall, soft lockup) | A virtual CPU did not run for over 20 s. Cause not known |
+| The service log said `lvs took longer than 60s` | **For thread 10:** the pool was not checked for over a minute |
+
+None of this showed up in the 30 minutes of section 3.
