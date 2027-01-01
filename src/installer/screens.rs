@@ -143,6 +143,10 @@ pub fn walk(stick: &Stick, targets: &[Target]) -> Result<Answers> {
             bail!("stopped. Nothing was changed");
         }
         let next = if key.code == KeyCode::Esc {
+            // A password that was not typed twice could hold a typo.
+            if step == Step::Password && answers.password != cursor.again {
+                answers.password.clear();
+            }
             Move::Back
         } else {
             handle(step, key, &mut cursor, &mut answers, stick, targets)?

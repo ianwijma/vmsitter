@@ -37,7 +37,8 @@ enum Command {
         /// Walk through the steps and only print the result
         #[arg(long = "try")]
         only_try: bool,
-        /// Where the stick is mounted. Repeat for more drives with an ssh-keys folder
+        /// Where the stick is mounted. Repeat for more drives with an ssh-keys folder.
+        /// settings.toml is only read from the first
         #[arg(long, value_name = "FOLDER", default_value = "/media/vmsitter")]
         stick: Vec<std::path::PathBuf>,
     },

@@ -141,21 +141,21 @@ pub fn install(only_try: bool, folders: &[PathBuf]) -> Result<()> {
 // The stick.
 
 fn read_stick(folders: &[PathBuf]) -> Result<Stick> {
-    let mut settings = None;
+    let mut settings = Settings::default();
     let mut keys = Vec::new();
     let mut warnings = Vec::new();
-    for folder in folders {
+    // Only from the first folder, which is our stick. A file on another drive must
+    // never name a disk to erase.
+    if let Some(folder) = folders.first() {
         let path = folder.join("settings.toml");
-        if settings.is_none()
-            && let Some(text) = read_small(&path)?
-        {
-            let read: Settings = toml::from_str(&text)
+        if let Some(text) = read_small(&path)? {
+            settings = toml::from_str(&text)
                 .with_context(|| format!("{} is not valid", path.display()))?;
-            settings = Some(read);
         }
+    }
+    for folder in folders {
         read_keys(&folder.join("ssh-keys"), &mut keys, &mut warnings)?;
     }
-    let settings = settings.unwrap_or_default();
     for key in &settings.ssh_keys {
         match public_key(key) {
             Ok(key) => add_key(&mut keys, key),
@@ -723,6 +723,18 @@ fn unattended(stick: &Stick, targets: &[Target]) -> Result<Answers> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_only_come_from_the_stick() {
+        let folder = std::env::temp_dir().join(format!("vmsitter-stick-{}", std::process::id()));
+        let (stick, other) = (folder.join("stick"), folder.join("other"));
+        fs::create_dir_all(&stick).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("settings.toml"), "erase = true\n").unwrap();
+        let read = read_stick(&[stick, other]);
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(!read.unwrap().settings.erase);
+    }
 
     #[test]
     fn unattended_does_not_erase_without_erase() {
