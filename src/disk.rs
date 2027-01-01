@@ -402,23 +402,7 @@ fn make(disk: &str) -> Result<()> {
         "pool",
         GROUP,
     ];
-    // On Alpine this can fail with "manual repair required" or "failed to activate",
-    // because the name of the new disk is not there yet. More so on a busy machine.
-    let mut tries = 1;
-    while let Err(error) = run("lvcreate", &pool, LONG) {
-        if tries == 5 {
-            return Err(error);
-        }
-        tries += 1;
-        println!("Making the pool did not work yet. Trying again...");
-        thread::sleep(Duration::from_secs(5));
-        // Often the pool is there, and only has to be switched on.
-        if run("vgchange", &["-q", "-ay", GROUP], LONG).is_ok() && pool_is_on() {
-            break;
-        }
-        // Half made. Nothing can be on it: we made the group a moment ago.
-        let _ = run("lvremove", &["-q", "-y", "vmsitter/pool"], LONG);
-    }
+    make_volume("vmsitter/pool", "thin-pool", &pool)?;
 
     // The VM sees all of the pool, and only uses what it fills.
     let size = run(
@@ -435,23 +419,42 @@ fn make(disk: &str) -> Result<()> {
         SHORT,
     )?;
     let size = format!("{}b", size.trim());
-    run(
-        "lvcreate",
-        &[
-            "-q",
-            "--virtualsize",
-            &size,
-            "--thin",
-            "--name",
-            "vm",
-            "vmsitter/pool",
-        ],
-        LONG,
-    )?;
+    let vm = [
+        "-q",
+        "--virtualsize",
+        &size,
+        "--thin",
+        "--name",
+        "vm",
+        "vmsitter/pool",
+    ];
+    make_volume("vmsitter/vm", "thin", &vm)
+}
+
+/// Makes the volume `name`, which is of this `kind`. Only for the group that `make`
+/// made a moment ago: what is half made is deleted, and nothing can be on it yet.
+///
+/// On Alpine this can fail with "manual repair required" or "failed to activate",
+/// because the name of the new disk is not there yet. More so on a busy machine.
+fn make_volume(name: &str, kind: &str, lvcreate: &[&str]) -> Result<()> {
+    let mut tries = 1;
+    while let Err(error) = run("lvcreate", lvcreate, LONG) {
+        if tries == 5 {
+            return Err(error);
+        }
+        tries += 1;
+        println!("Making {name} did not work yet: {error:#}\nTrying again...");
+        thread::sleep(Duration::from_secs(5));
+        // Often it is there, and only has to be switched on.
+        if run("vgchange", &["-q", "-ay", GROUP], LONG).is_ok() && is_on(name, kind) {
+            break;
+        }
+        let _ = run("lvremove", &["-q", "-y", name], LONG);
+    }
     Ok(())
 }
 
-fn pool_is_on() -> bool {
+fn is_on(name: &str, kind: &str) -> bool {
     run(
         "lvs",
         &[
@@ -460,11 +463,11 @@ fn pool_is_on() -> bool {
             ",",
             "-o",
             "segtype,lv_active",
-            "vmsitter/pool",
+            name,
         ],
         SHORT,
     )
-    .is_ok_and(|answer| answer.trim() == "thin-pool,active")
+    .is_ok_and(|answer| answer.trim() == format!("{kind},active"))
 }
 
 #[cfg(test)]
