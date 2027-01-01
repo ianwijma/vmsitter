@@ -10,7 +10,7 @@ This page is for the leader agent and for every thread it starts. Background: [t
 
 | # | Thread | Needs | Status | Works when |
 |---|---|---|---|---|
-| 1 | Skeleton and CI | Nothing | Busy | `vms` shows the help on Alpine, CI is green |
+| 1 | Skeleton and CI | Nothing | Merged | `vms` shows the help on Alpine, CI is green |
 | 2 | Test machine | Nothing | Busy | One command gives an Alpine machine you can log in to |
 | 3 | Prepare the host | 1, 2 | Open | The VM's disk is ready and the service runs |
 | 4 | Ubuntu VM | 1, 2 | Open | `vms ssh` gets you into Ubuntu |
