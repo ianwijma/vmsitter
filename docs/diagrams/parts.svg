@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 618" width="480" height="618" role="img" aria-labelledby="title desc">
+  <title id="title">The parts of vmsitter</title>
+  <desc id="desc">The core on the host decides and never waits. The CLI gives it commands. The core tells the disk worker and libvirt with QEMU what to do. The emergency login and the gate pass requests to the core. QEMU runs the VM, and the helper in the VM asks the gate.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .big { font-size: 22px; font-weight: 700; }
+    .part { font-size: 17px; font-weight: 700; text-anchor: middle; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .middle { text-anchor: middle; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .panel { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .box { fill: #ffffff; stroke: #8a949b; stroke-width: 2; }
+    .split { stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #56616a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .vm { fill: #3a62cc; }
+    .host { fill: #1c1e21; }
+    .on-vm { fill: #ffffff; }
+    .on-host { fill: #ffffff; }
+    .vm-eyes { fill: none; stroke: #ffffff; stroke-width: 5; stroke-linecap: round; }
+    .host-eyes { fill: none; stroke: #ffffff; stroke-width: 7; stroke-linecap: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .panel { fill: #262d31; }
+      .box { fill: #1b2023; }
+      .line { stroke: #a0abb0; }
+      .host { fill: #f5f5f5; }
+      .on-vm { fill: #ffffff; }
+      .on-host { fill: #1c1e21; }
+      .host-eyes { stroke: #1c1e21; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="617" rx="14"/>
+
+  <!-- CLI -->
+  <rect class="box" x="28" y="16" width="424" height="52" rx="26"/>
+  <path class="line" d="M73 34l8 8-8 8M86 51h11"/>
+  <text class="big" x="124" y="50">CLI</text>
+  <text class="soft" x="180" y="49">where you give commands</text>
+
+  <!-- Host -->
+  <rect class="panel" x="16" y="104" width="448" height="368" rx="14"/>
+  <text class="soft" x="124" y="132">Host</text>
+  <path class="line" d="M84 76v64M76 132l8 9 8-9"/>
+
+  <rect class="host" x="28" y="150" width="424" height="80" rx="14"/>
+  <path class="host-eyes" d="M71 183v13M97 183v13"/>
+  <text class="big on-host" x="124" y="184">Core</text>
+  <text class="on-host" x="124" y="211">decides, never waits</text>
+
+  <!-- Left: what the core tells. Right: who asks the core -->
+  <path class="line" d="M84 238v42M76 272l8 9 8-9"/>
+  <text x="106" y="266">tells</text>
+  <path class="line" d="M304 281v-42M296 247l8-9 8 9"/>
+  <text x="326" y="266">ask</text>
+
+  <rect class="box" x="28" y="290" width="204" height="152" rx="14"/>
+  <path class="split" d="M28 366h204"/>
+  <text class="part" x="130" y="323">Disk worker</text>
+  <text class="soft middle" x="130" y="347">snapshots, history</text>
+  <text class="part" x="130" y="399">libvirt + QEMU</text>
+  <text class="soft middle" x="130" y="423">with a time limit</text>
+
+  <rect class="box" x="248" y="290" width="204" height="152" rx="14"/>
+  <path class="split" d="M248 366h204"/>
+  <text class="part" x="350" y="323">Emergency login</text>
+  <text class="soft middle" x="350" y="347">works from memory</text>
+  <text class="part" x="350" y="399">Gate</text>
+  <text class="soft middle" x="350" y="423">reads VM messages</text>
+
+  <!-- VM -->
+  <path class="line" d="M84 450v62M76 504l8 9 8-9"/>
+  <text x="106" y="503">runs</text>
+  <path class="line" d="M304 513v-62M296 459l8-9 8 9"/>
+  <text x="326" y="503">asks</text>
+
+  <rect class="vm" x="16" y="522" width="448" height="80" rx="14"/>
+  <path class="vm-eyes" d="M62 559q7 8 14 0M90 559q7 8 14 0"/>
+  <text class="big on-vm" x="124" y="556">VM</text>
+  <text class="on-vm" x="124" y="583">with our helper in it</text>
+</svg>

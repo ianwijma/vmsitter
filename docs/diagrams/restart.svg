@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 458" width="480" height="458" role="img" aria-labelledby="title desc">
+  <title id="title">When the VM does not come back</title>
+  <desc id="desc">The VM is dead. The host saves evidence for 30 seconds at most, then resets the VM through libvirt. No answer in 30 seconds? Then it stops QEMU directly. Cannot be stopped? Then it restarts the whole machine, which also happens when the host itself hangs. As soon as one step works, the VM runs again.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .vm { fill: #3a62cc; }
+    .good { fill: #1f7a4d; }
+    .on-color { fill: #ffffff; }
+    .icon { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+      .on-color { fill: #ffffff; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="457" rx="14"/>
+  <path class="line" d="M52 60V390"/>
+
+  <!-- The VM from the logo, with crosses for eyes -->
+  <rect class="vm" x="16" y="16" width="448" height="56" rx="14"/>
+  <path class="icon" d="M34 39l10 10M44 39l-10 10M60 39l10 10M70 39l-10 10"/>
+  <text class="name on-color" x="88" y="50">The VM is dead</text>
+
+  <circle class="dot" cx="52" cy="114" r="18"/><text class="number" x="52" y="120">1</text>
+  <text class="name" x="88" y="110">Save evidence</text>
+  <text class="soft" x="88" y="133">30 seconds at most</text>
+
+  <circle class="dot" cx="52" cy="182" r="18"/><text class="number" x="52" y="188">2</text>
+  <text class="name" x="88" y="178">Reset through libvirt</text>
+  <text class="soft" x="88" y="201">no answer in 30 seconds? go to 3</text>
+
+  <circle class="dot" cx="52" cy="250" r="18"/><text class="number" x="52" y="256">3</text>
+  <text class="name" x="88" y="246">Stop QEMU directly</text>
+  <text class="soft" x="88" y="269">cannot be stopped? go to 4</text>
+
+  <circle class="dot" cx="52" cy="318" r="18"/><text class="number" x="52" y="324">4</text>
+  <text class="name" x="88" y="314">Restart the whole machine</text>
+  <text class="soft" x="88" y="337">also if the host itself hangs</text>
+
+  <rect class="good" x="16" y="370" width="448" height="72" rx="14"/>
+  <path class="icon" d="M41 407l8 8 14-17"/>
+  <text class="name on-color" x="88" y="401">The VM runs again</text>
+  <text class="soft on-color" x="88" y="425">as soon as one step works</text>
+</svg>

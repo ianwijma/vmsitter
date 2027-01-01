@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 634" width="480" height="634" role="img" aria-labelledby="title desc">
+  <title id="title">From change to release</title>
+  <desc id="desc">For every change: change the code, quick checks, real test, merge. For every release: pick a version number, build and sign, test the exact files we ship, and then you press publish.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .panel { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .panel { fill: #262d31; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="633" rx="14"/>
+  <rect class="panel" x="16" y="16" width="448" height="288" rx="14"/>
+  <rect class="panel" x="16" y="340" width="448" height="278" rx="14"/>
+  <text class="soft" x="92" y="44">For every change</text>
+  <text class="soft" x="92" y="368">For every release</text>
+
+  <!-- One line behind all the numbers -->
+  <path class="line" d="M56 80V580"/>
+
+  <circle class="dot" cx="56" cy="80" r="18"/><text class="number" x="56" y="86">1</text>
+  <text class="name" x="92" y="86">Change the code</text>
+
+  <circle class="dot" cx="56" cy="142" r="18"/><text class="number" x="56" y="148">2</text>
+  <text class="name" x="92" y="138">Quick checks</text>
+  <text class="soft" x="92" y="161">build, lint, small tests</text>
+
+  <circle class="dot" cx="56" cy="210" r="18"/><text class="number" x="56" y="216">3</text>
+  <text class="name" x="92" y="206">Real test</text>
+  <text class="soft" x="92" y="229">a host with a VM in it</text>
+
+  <circle class="dot" cx="56" cy="270" r="18"/><text class="number" x="56" y="276">4</text>
+  <text class="name" x="92" y="276">Merge</text>
+
+  <circle class="dot" cx="56" cy="406" r="18"/><text class="number" x="56" y="412">5</text>
+  <text class="name" x="92" y="412">Pick a version number</text>
+
+  <circle class="dot" cx="56" cy="462" r="18"/><text class="number" x="56" y="468">6</text>
+  <text class="name" x="92" y="468">Build and sign</text>
+
+  <circle class="dot" cx="56" cy="518" r="18"/><text class="number" x="56" y="524">7</text>
+  <text class="name" x="92" y="524">Test the files we ship</text>
+
+  <circle class="dot" cx="56" cy="580" r="18"/><text class="number" x="56" y="586">8</text>
+  <text class="name" x="92" y="576">You press publish</text>
+  <text class="soft" x="92" y="599">nothing goes out without you</text>
+</svg>

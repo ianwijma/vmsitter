@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">vmsitter logo: a big host watching over a small sleeping VM</title>
+  <style>
+    .host { fill: #1c1e21; }
+    @media (prefers-color-scheme: dark) { .host { fill: #f5f5f5; } }
+  </style>
+  <!-- Cut the eyes and the gap around the VM out of the host, so it works on any background -->
+  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <rect width="64" height="64" fill="#fff"/>
+    <path d="M18 18v5M34 18v5" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <rect x="25" y="29" width="36" height="32" rx="9" fill="#000"/>
+  </mask>
+  <!-- The host: big, awake -->
+  <rect class="host" x="5" y="5" width="46" height="46" rx="10" mask="url(#cut)"/>
+  <!-- The VM: small, asleep -->
+  <rect x="29" y="33" width="28" height="26" rx="6" fill="#4f7be8"/>
+  <path d="M34 45q3 4 6 0M46 45q3 4 6 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+</svg>

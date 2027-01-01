@@ -5,3 +5,5 @@
 # vmsitter
 
 A safe and secure way to have your agents own physical machines.
+
+Status: planning, nothing to install yet. Read [the plan](docs/index.md).

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 558" width="480" height="558" role="img" aria-labelledby="title desc">
+  <title id="title">How vmsitter works</title>
+  <desc id="desc">One machine holds a big VM and a thin host. Your agents work in the VM. The host restarts the VM if it breaks. You can always log in to the host.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-size: 22px; font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .person { fill: none; stroke: #8a949b; stroke-width: 2; }
+    .machine { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #56616a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .vm { fill: #3a62cc; }
+    .host { fill: #1c1e21; }
+    .vm-text { fill: #ffffff; }
+    .host-text { fill: #ffffff; }
+    .vm-eyes { fill: none; stroke: #ffffff; stroke-width: 5; stroke-linecap: round; }
+    .host-eyes { fill: none; stroke: #ffffff; stroke-width: 7; stroke-linecap: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .machine { fill: #262d31; }
+      .line { stroke: #a0abb0; }
+      .host { fill: #f5f5f5; }
+      .host-text { fill: #1c1e21; }
+      .host-eyes { stroke: #1c1e21; }
+    }
+  </style>
+  <!-- Own background, so the text stays readable on any page -->
+  <rect class="page" x=".5" y=".5" width="479" height="557" rx="14"/>
+
+  <!-- Your agents -->
+  <rect class="person" x="36" y="16" width="408" height="52" rx="26"/>
+  <path class="line" d="M73 34l8 8-8 8M86 51h11"/>
+  <text class="name" x="124" y="50">Your agents</text>
+
+  <!-- The machine, behind everything that is in it -->
+  <rect class="machine" x="16" y="112" width="448" height="322" rx="14"/>
+  <text class="soft" x="124" y="141">One machine</text>
+
+  <path class="line" d="M84 76v72M76 140l8 9 8-9"/>
+  <text x="124" y="97">work in the VM</text>
+
+  <!-- The VM: blue and asleep, as in the logo -->
+  <rect class="vm" x="36" y="158" width="408" height="88" rx="14"/>
+  <path class="vm-eyes" d="M62 199q7 8 14 0M90 199q7 8 14 0"/>
+  <text class="name vm-text" x="124" y="196">Big VM</text>
+  <text class="vm-text" x="124" y="224">gets almost everything</text>
+
+  <path class="line" d="M84 302v-45M76 265l8-9 8 9"/>
+  <text x="124" y="284">restarts the VM if it breaks</text>
+
+  <!-- The host: awake, as in the logo -->
+  <rect class="host" x="36" y="310" width="408" height="88" rx="14"/>
+  <path class="host-eyes" d="M71 347v13M97 347v13"/>
+  <text class="name host-text" x="124" y="348">Thin host</text>
+  <text class="host-text" x="124" y="376">vmsitter runs here</text>
+
+  <path class="line" d="M84 482v-73M76 417l8-9 8 9"/>
+  <text x="124" y="468">can always log in</text>
+
+  <!-- You -->
+  <rect class="person" x="36" y="490" width="408" height="52" rx="26"/>
+  <circle class="line" cx="84" cy="508" r="6"/>
+  <path class="line" d="M72 530q0-10 12-10t12 10"/>
+  <text class="name" x="124" y="524">You</text>
+</svg>

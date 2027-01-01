@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 374" width="480" height="374" role="img" aria-labelledby="title desc">
+  <title id="title">Making your own ISO</title>
+  <desc id="desc">vmsitter puts the official ISO together with your settings and SSH keys. You put the result on a USB stick, the machine installs itself, and your agent logs in.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .middle { text-anchor: middle; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .box { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; stroke-linejoin: round; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .box { fill: #262d31; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="373" rx="14"/>
+  <path class="line" d="M52 92V328M356 92v26H52"/>
+
+  <rect class="box" x="16" y="16" width="216" height="76" rx="14"/>
+  <text class="name middle" x="124" y="49">Official ISO</text>
+  <text class="soft middle" x="124" y="73">signed by us</text>
+
+  <rect class="box" x="248" y="16" width="216" height="76" rx="14"/>
+  <text class="name middle" x="356" y="49">Your settings</text>
+  <text class="soft middle" x="356" y="73">and SSH keys</text>
+
+  <circle class="dot" cx="52" cy="160" r="18"/><text class="number" x="52" y="166">1</text>
+  <text class="name" x="88" y="166">vmsitter makes your ISO</text>
+
+  <circle class="dot" cx="52" cy="216" r="18"/><text class="number" x="52" y="222">2</text>
+  <text class="name" x="88" y="222">You put it on a USB stick</text>
+
+  <circle class="dot" cx="52" cy="272" r="18"/><text class="number" x="52" y="278">3</text>
+  <text class="name" x="88" y="278">The machine installs itself</text>
+
+  <circle class="dot" cx="52" cy="328" r="18"/><text class="number" x="52" y="334">4</text>
+  <text class="name" x="88" y="334">Your agent logs in</text>
+</svg>

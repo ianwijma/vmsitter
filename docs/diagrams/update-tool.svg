@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 516" width="480" height="516" role="img" aria-labelledby="title desc">
+  <title id="title">Updating the tool</title>
+  <desc id="desc">Fetch the new version, check the signature (if it is wrong, nothing changes), put it next to the old one and switch over while the VM keeps running. Healthy within 60 seconds? Then it is done and the old one is kept. If not, it goes back to the old one and you see the reason.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; stroke-linejoin: round; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .good { fill: #1f7a4d; }
+    .back { fill: #a94c08; }
+    .on-color { fill: #ffffff; }
+    .icon { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+      .on-color { fill: #ffffff; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="515" rx="14"/>
+  <path class="line" d="M52 46V465H88M52 381H88"/>
+
+  <circle class="dot" cx="52" cy="46" r="18"/><text class="number" x="52" y="52">1</text>
+  <text class="name" x="88" y="52">Fetch the new version</text>
+
+  <circle class="dot" cx="52" cy="110" r="18"/><text class="number" x="52" y="116">2</text>
+  <text class="name" x="88" y="106">Check the signature</text>
+  <text class="soft" x="88" y="129">wrong? it stops, nothing changes</text>
+
+  <circle class="dot" cx="52" cy="176" r="18"/><text class="number" x="52" y="182">3</text>
+  <text class="name" x="88" y="182">Put it next to the old one</text>
+
+  <circle class="dot" cx="52" cy="242" r="18"/><text class="number" x="52" y="248">4</text>
+  <text class="name" x="88" y="238">Switch over</text>
+  <text class="soft" x="88" y="261">the VM keeps running</text>
+
+  <circle class="dot" cx="52" cy="308" r="18"/><text class="number" x="52" y="314">5</text>
+  <text class="name" x="88" y="314">Healthy within 60 seconds?</text>
+
+  <rect class="good" x="88" y="345" width="376" height="72" rx="14"/>
+  <path class="icon" d="M108 382l7 7 13-15"/>
+  <text class="name on-color" x="146" y="376">Yes: done</text>
+  <text class="soft on-color" x="146" y="400">the old one is kept</text>
+
+  <rect class="back" x="88" y="429" width="376" height="72" rx="14"/>
+  <path class="icon" d="M110 466h12q7 0 7-7t-7-7h-4M117 459l-7 7 7 7"/>
+  <text class="name on-color" x="146" y="460">No: back to the old one</text>
+  <text class="soft on-color" x="146" y="484">you see the reason</text>
+</svg>

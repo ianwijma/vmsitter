@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 518" width="480" height="518" role="img" aria-labelledby="title desc">
+  <title id="title">The steps</title>
+  <desc id="desc">Step 0 is proof by hand. Step 1: one command gives you a VM. Step 2: the VM comes back by itself, useful to you from here. Step 3: look and undo. Step 4: the VM can ask its host. Step 5 is release 0.1, the MVP. Step 6 is graphics, 0.2. Step 7 is our ISO, 0.3.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .tag { fill: #3a62cc; }
+    .tag-text { font-size: 16px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+      .tag-text { fill: #ffffff; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="517" rx="14"/>
+  <path class="line" d="M52 46V472"/>
+
+  <circle class="dot" cx="52" cy="46" r="18"/><text class="number" x="52" y="52">0</text>
+  <text class="name" x="88" y="52">Proof by hand</text>
+
+  <circle class="dot" cx="52" cy="102" r="18"/><text class="number" x="52" y="108">1</text>
+  <text class="name" x="88" y="108">One command gives a VM</text>
+
+  <circle class="dot" cx="52" cy="166" r="18"/><text class="number" x="52" y="172">2</text>
+  <text class="name" x="88" y="162">The VM comes back by itself</text>
+  <text class="soft" x="88" y="185">useful to you from here</text>
+
+  <circle class="dot" cx="52" cy="236" r="18"/><text class="number" x="52" y="242">3</text>
+  <text class="name" x="88" y="232">Look and undo</text>
+  <text class="soft" x="88" y="255">stats, snapshots, full reset</text>
+
+  <circle class="dot" cx="52" cy="300" r="18"/><text class="number" x="52" y="306">4</text>
+  <text class="name" x="88" y="306">The VM can ask its host</text>
+
+  <circle class="dot" cx="52" cy="356" r="18"/><text class="number" x="52" y="362">5</text>
+  <text class="name" x="88" y="362">First release</text>
+  <rect class="tag" x="340" y="340" width="108" height="32" rx="16"/><text class="tag-text" x="394" y="362">0.1, MVP</text>
+
+  <circle class="dot" cx="52" cy="414" r="18"/><text class="number" x="52" y="420">6</text>
+  <text class="name" x="88" y="420">Graphics cards</text>
+  <rect class="tag" x="340" y="398" width="108" height="32" rx="16"/><text class="tag-text" x="394" y="420">0.2</text>
+
+  <circle class="dot" cx="52" cy="472" r="18"/><text class="number" x="52" y="478">7</text>
+  <text class="name" x="88" y="478">Our ISO</text>
+  <rect class="tag" x="340" y="456" width="108" height="32" rx="16"/><text class="tag-text" x="394" y="478">0.3</text>
+</svg>

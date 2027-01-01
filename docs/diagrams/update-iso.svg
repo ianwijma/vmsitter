@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 498" width="480" height="498" role="img" aria-labelledby="title desc">
+  <title id="title">Updating the ISO's host system</title>
+  <desc id="desc">Fetch and check the new file, put it next to the old one, shut the VM down neatly and restart with the new one as a trial. Healthy within 10 minutes? Then it stays. If not, or if it hangs, the machine restarts and the old one comes back by itself.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .line { fill: none; stroke: #8a949b; stroke-width: 3; stroke-linejoin: round; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .good { fill: #1f7a4d; }
+    .back { fill: #a94c08; }
+    .on-color { fill: #ffffff; }
+    .icon { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+      .on-color { fill: #ffffff; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="497" rx="14"/>
+  <path class="line" d="M52 46V447H88M52 363H88"/>
+
+  <circle class="dot" cx="52" cy="46" r="18"/><text class="number" x="52" y="52">1</text>
+  <text class="name" x="88" y="52">Fetch and check the new file</text>
+
+  <circle class="dot" cx="52" cy="102" r="18"/><text class="number" x="52" y="108">2</text>
+  <text class="name" x="88" y="108">Put it next to the old one</text>
+
+  <circle class="dot" cx="52" cy="158" r="18"/><text class="number" x="52" y="164">3</text>
+  <text class="name" x="88" y="164">Shut the VM down neatly</text>
+
+  <circle class="dot" cx="52" cy="224" r="18"/><text class="number" x="52" y="230">4</text>
+  <text class="name" x="88" y="220">Restart with the new one</text>
+  <text class="soft" x="88" y="243">as a trial</text>
+
+  <circle class="dot" cx="52" cy="290" r="18"/><text class="number" x="52" y="296">5</text>
+  <text class="name" x="88" y="296">Healthy within 10 minutes?</text>
+
+  <rect class="good" x="88" y="327" width="376" height="72" rx="14"/>
+  <path class="icon" d="M108 364l7 7 13-15"/>
+  <text class="name on-color" x="146" y="358">Yes: it stays</text>
+  <text class="soft on-color" x="146" y="382">the old one is kept too</text>
+
+  <rect class="back" x="88" y="411" width="376" height="72" rx="14"/>
+  <path class="icon" d="M110 448h12q7 0 7-7t-7-7h-4M117 441l-7 7 7 7"/>
+  <text class="name on-color" x="146" y="442">No, or it hangs: restart</text>
+  <text class="soft on-color" x="146" y="466">the old one comes back by itself</text>
+</svg>
