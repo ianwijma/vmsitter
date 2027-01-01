@@ -28,8 +28,8 @@ This page is for the leader agent and for every thread it starts. It comes after
 
 1. **Work as in the build plan of the MVP**, sections 2 and 3: the same way to start, review and merge, and the same rules for every thread. First message: "Do thread N from `docs/build-plan-iso/index.md`. Read section 3 there, and sections 3 and 4 of `docs/build-plan/index.md` first."
 2. **The MVP goes first.** These threads only use a machine that no MVP thread is waiting for.
-3. **20, 21, 22 and 26 can start before the MVP is done.** They have their own files. 22 needs no KVM, so it fits on a machine without it.
-4. **Do not merge any of these while thread 12 runs.** It tests the whole MVP and fixes things in every file.
+3. **Only on the machine with KVM, one thread at a time.** The owner sees all work on the ISO as risky. So nothing of threads 20 to 28 runs on another machine, also not the screens. Exceptions: the temporary machine for the full test of 24, and the builds on GitHub in 27.
+4. **Nothing starts before the owner's snapshot of that machine is made.** Then finish 22, and go on with 20, 21, 23, 24, 25, 26, 27. Does the real box have one disk? Then 20 goes first.
 5. **Thread 13 needs 20 too, if its box has one disk.** Setup now only takes a whole, empty disk.
 6. **Keep the Status column up to date:** Open, Busy, In review, Merged, Stuck. Only the leader edits this page.
 7. **Do the wave checks** in section 5 on a fresh test machine.
@@ -40,11 +40,11 @@ This page is for the leader agent and for every thread it starts. It comes after
 
 **Hard rule from the owner: no machine may be wiped while we build this.**
 
-- Run the installer, `vms setup`, `vms wipe` and every disk command only inside a QEMU test machine whose disks are image files. Never on the machine you work on, and never on another real machine over SSH. Only `vmsitter install --try` may run elsewhere, because it writes nothing.
+- Run the installer, `vms setup`, `vms wipe` and every disk command only inside a QEMU test machine whose disks are image files. Never directly on the machine you work on, and never on another real machine over SSH. Only `vmsitter install --try` may run outside a test machine, because it writes nothing.
 - Never give a real disk (`/dev/sd*`, `/dev/nvme*`) to QEMU or Docker, and never use `docker run --privileged` or `--device`.
 - Never write the ISO to a real USB stick. The owner does that.
 - On a real box only the owner starts the installer and confirms the erase (threads 13 and 28).
-- Test machines and made-up disks belong on the one machine that the leader names, never on a desktop that people use. Elsewhere only the screens and `--try`.
+- All work on the ISO belongs on the one machine that the leader names, never on a desktop that people use.
 - Keep the SSH keys of the machine you work on away from every test. Use a throwaway key per test machine, no SSH agent, no `ssh -A`, and never mount `~/.ssh`. Do not log in to another real machine.
 - **Guard in the program (22 and 24):** `vmsitter install` refuses to write to a disk unless the machine was started from our ISO. The function that writes checks it, and there is a test for the refusal.
 
