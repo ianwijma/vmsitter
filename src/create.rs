@@ -131,8 +131,29 @@ fn change_kernel() -> Result<()> {
         .collect();
     fs::write(BOOT, config).with_context(|| format!("cannot write {BOOT}"))?;
     run("update-extlinux", &[], LONG)?;
-    bail!("the new kernel needs a restart. Restart this machine, then run `vms setup` again")
+    Err(RestartNeeded.into())
 }
+
+/// Not a failure: setup did its part, and goes on after a restart. `main` shows it
+/// as that, with its own exit code.
+#[derive(Debug)]
+pub struct RestartNeeded;
+
+impl RestartNeeded {
+    pub const EXIT_CODE: u8 = 3;
+}
+
+impl std::fmt::Display for RestartNeeded {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(
+            "RESTART NEEDED, nothing failed. The new kernel starts after a restart.\n\
+             Restart this machine now (`reboot`), then run `vms setup` again \
+             (agents: `vms setup --yes`).",
+        )
+    }
+}
+
+impl std::error::Error for RestartNeeded {}
 
 fn create(settings: &Settings) -> Result<()> {
     if settings.ssh_keys.is_empty() {

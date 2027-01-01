@@ -1,6 +1,7 @@
 //! `vms ssh`, over the direct line (vsock): it works without any network.
 
 use std::fs::File;
+use std::io::IsTerminal;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -102,6 +103,12 @@ pub fn feed(script: &str, input: File, limit: Duration) -> Result<()> {
 
 /// A login by a person or an agent, so it has no time limit.
 pub fn ssh() -> Result<()> {
+    let mut ssh = Command::new("ssh");
+    ssh.args(args());
+    // Commands from a pipe: without this they come after Ubuntu's welcome text.
+    if !std::io::stdin().is_terminal() {
+        ssh.arg("bash -l");
+    }
     // Only returns when ssh cannot start.
-    Err(Command::new("ssh").args(args()).exec()).context("cannot start ssh")
+    Err(ssh.exec()).context("cannot start ssh")
 }
