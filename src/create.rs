@@ -1,6 +1,7 @@
 //! Make the VM.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -19,6 +20,8 @@ const IMAGES: &str = "/var/lib/vmsitter/images";
 const SEED: &str = "/var/lib/vmsitter/seed.iso";
 const XML: &str = "/var/lib/vmsitter/vm.xml";
 const DISK: &str = "/dev/vmsitter/vm";
+/// There while we write a new VM to the disk.
+const CREATING: &str = "/var/lib/vmsitter/creating";
 const CONSOLE_LOG: &str = "/var/log/vmsitter-console.log";
 const GUEST_SCRIPT: &str = include_str!("../guest/setup.sh");
 
@@ -30,7 +33,9 @@ const FIRST_START: Duration = Duration::from_secs(30 * 60);
 /// Makes the VM, starts it and waits until it answers.
 ///
 /// A VM that is already there is left alone, disk and all. To make it again,
-/// undefine it first: this then empties the disk. The caller holds the lock.
+/// undefine it and empty the disk first, as `vms wipe` does: a disk with data is
+/// refused, unless an earlier run was interrupted while writing it. The caller
+/// holds the lock.
 pub fn make_vm(settings: &Settings) -> Result<()> {
     prepare_host()?;
     if virsh(&["list", "--all", "--name"])?
@@ -132,6 +137,15 @@ fn create(settings: &Settings) -> Result<()> {
         None => default_memory()?,
     };
 
+    // A lost libvirt definition must never erase a VM. With the marker, we were
+    // the ones writing to the disk, and an interrupted setup goes on.
+    if !Path::new(CREATING).exists() && !is_blank(DISK)? {
+        bail!(
+            "{DISK} holds data, but libvirt does not know the VM. Nothing was changed.\n\
+             To really start over and lose everything on it: `blkdiscard -f {DISK}`, then `vms setup`"
+        );
+    }
+
     // Everything that can fail comes before the disk is emptied.
     fs::create_dir_all(IMAGES).with_context(|| format!("cannot make {IMAGES}"))?;
     make_seed(settings, &make_key()?)?;
@@ -139,6 +153,7 @@ fn create(settings: &Settings) -> Result<()> {
 
     println!("Writing Ubuntu to the disk of the VM...");
     // Empty all of it, so nothing of an earlier VM stays behind.
+    fs::write(CREATING, "").with_context(|| format!("cannot write {CREATING}"))?;
     run("blkdiscard", &[DISK], LONG)?;
     run(
         "qemu-img",
@@ -156,7 +171,17 @@ fn create(settings: &Settings) -> Result<()> {
 
     fs::write(XML, domain(&card, memory)?).with_context(|| format!("cannot write {XML}"))?;
     virsh(&["define", XML])?;
+    fs::remove_file(CREATING).with_context(|| format!("cannot remove {CREATING}"))?;
     Ok(())
+}
+
+/// Whether the start of the disk is all zeros, as on a new or emptied one.
+fn is_blank(disk: &str) -> Result<bool> {
+    let mut start = Vec::new();
+    File::open(disk)
+        .and_then(|file| file.take(1024 * 1024).read_to_end(&mut start))
+        .with_context(|| format!("cannot read {disk}"))?;
+    Ok(start.iter().all(|&byte| byte == 0))
 }
 
 /// The key from the host to the VM. Returns the public half.
@@ -389,15 +414,22 @@ fn wait_until_it_answers() -> Result<()> {
     if let Err(error) = ssh::in_vm("cloud-init status --wait --long", left()) {
         println!("The first start of the VM reported a problem: {error:#}");
     }
-    virsh(&[
-        "qemu-agent-command",
-        "vmsitter",
-        r#"{"execute":"guest-ping"}"#,
-    ])
-    .context(
-        "the guest agent is not there. Has the VM no internet? \
-         Some switches and providers allow only one machine per port",
-    )?;
+    let ping = || {
+        let ping = r#"{"execute":"guest-ping"}"#;
+        virsh(&["qemu-agent-command", "vmsitter", ping])
+    };
+    if ping().is_err() {
+        // The first start could not install it, for example without internet.
+        println!("No guest agent. Running the script in the VM again...");
+        if let Err(error) = ssh::in_vm("/usr/local/sbin/vmsitter-guest-setup", LONG) {
+            println!("The script failed: {error:#}");
+        }
+        thread::sleep(Duration::from_secs(5));
+        ping().context(
+            "the guest agent is not there. Has the VM no internet? \
+             Some switches and providers allow only one machine per port",
+        )?;
+    }
     println!("The VM answers after {}s.", start.elapsed().as_secs());
     Ok(())
 }
