@@ -115,7 +115,9 @@ All as root.
 | `vms wipe --confirm <code>` | make a fresh Ubuntu, same names and keys (ask first; code valid 5 minutes) |
 | `vms update` / `vms rollback` | new version of vmsitter / back to the one before. The VM keeps running |
 
-- **Snapshots:** there are only **two**. A new one replaces the oldest. The service also makes one by itself every day at 03:00 (host time), and right after the install if that is later than 03:00. So check `vms snapshots` for numbers, and know that your snapshot can be pushed out. Numbers are not used again.
+- **Snapshots:** there are only **two**. A new one replaces the oldest, whoever made it: two snapshots made inside the VM push out both of the host's. The service also makes one by itself every day at 03:00 (host time), and right after the install if that is later than 03:00. A `wipe` deletes all snapshots and does not bring a new one until the next day (unless none was made yet that day). So look up numbers with `vms snapshots`. Numbers are not used again.
+- **`restore` and `delete` run at once**, without a question or a code.
+- **On a VM that hangs**, `restart`, `stop` and `restore` first wait up to 2 minutes for a shutdown that cannot happen, then switch it off.
 - **After `restore`, `restart`, `start` or `wipe`** the VM still has to boot: wait until `vms status` says `Healthy:   yes` and `echo true | vms ssh` works. After `wipe` the VM's SSH host key is new, so normal SSH warns about a changed key; remove the old one with `ssh-keygen -R <address>`.
 - **Update from another place:** `VMSITTER_DOWNLOAD=http://server/folder vms update`. It checks the checksum, switches, and goes back by itself when the new one is not healthy within 60 seconds. `vms rollback` goes back by hand; a second `rollback` goes forward again.
 
@@ -126,10 +128,13 @@ Start with `vms status` (lines under `Attention:` say what vmsitter could not so
 - `/var/log/vmsitter.log`: the service (guard, stats, snapshots).
 - `/var/log/vmsitter-console.log`: what the VM printed while starting and dying.
 
+These lines in the service log are normal: `waiting for another change to the VM to finish`, and `putting vms in the VM: the VM could not be reached` while the VM is still booting. Errors from `virsh` or `socat` with `Host is unreachable` or `guest agent` mean the VM does not answer (booting or hung).
+
 | You see | Do |
 |---|---|
 | VM off or dead | Wait. The guard starts it again by itself, usually within a minute, and saves evidence |
-| VM hangs (no agent, no SSH) | The guard resets it after `silent_minutes` (10; at least 5 right after a start). Or `vms restart` |
+| VM hangs (no agent, no SSH), also after a **kernel panic** | `vms status` still says `running`, with `Healthy: no`. The guard resets it after `silent_minutes` (10; at least 5 right after a start), and only then is there a crash in `vms crashes`. Sooner: `vms restart` (saves no evidence) |
+| You want to know why it crashed | `vms crashes <number>`: the reason line only says what the guard saw. Read the end of the console text for `panic`, `Out of memory` or errors |
 | `Attention: guard` after 3 tries in an hour | Find the cause in `vms crashes`, then `vms start`. If the VM itself is broken, a snapshot can fix it (ask) |
 | `Attention: pool` | The disk is filling up. Delete files in the VM, then run `fstrim -a` there. At 90% the oldest snapshot is deleted, at 95% the other one, then the VM is paused |
 | `Attention: snapshot` | The daily snapshot failed; the text says why |
@@ -148,4 +153,4 @@ A normal Ubuntu with internet; you may do what you like with it. `vms` works for
 - `vms snapshot "reason"`: save the whole disk before something risky. The two-snapshot rule holds, so it replaces the oldest one. At most 5 in 10 minutes.
 - `vms stats [--csv]`: how the VM is doing, as the host sees it.
 
-Everything else (restore, restart, wipe, status) is only possible on the host: ask whoever has access, usually the owner. If you break the VM: the guard restarts it when it is off or silent, but only a restore brings back deleted or damaged files.
+`vms` alone lists all commands, but inside only these two (and `--version`) work. Everything else (restore, restart, wipe, status) is only possible on the host: ask whoever has access, usually the owner. If you break the VM: the guard restarts it when it is off or silent, but only a restore brings back deleted or damaged files.

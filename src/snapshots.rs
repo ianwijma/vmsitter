@@ -350,7 +350,11 @@ fn make(reason: &str) -> Result<()> {
     let _small = small_lock()?;
     for old in replaced(&volumes()?) {
         remove(old)?;
-        println!("It replaces {old}, which is deleted.");
+        // The number, as `vms snapshots` shows it.
+        println!(
+            "It replaces snapshot {}, which is deleted.",
+            old.trim_start_matches("snap-")
+        );
     }
     if pool_percent()? < FULL {
         forget("pool")?;
