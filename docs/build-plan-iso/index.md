@@ -12,7 +12,7 @@ This page is for the leader agent and for every thread it starts. It comes after
 |---|---|---|---|---|
 | 20 | Room next to Alpine | 3 | Open | `vms setup` uses the empty part of a disk that Alpine is on |
 | 21 | The stick | 3, 6 | Open | The ISO starts, and finds a key that you put on the stick |
-| 22 | The installer steps | 3 | Open | You walk through the steps, and the right settings come out |
+| 22 | The installer steps | 3 | Busy | You walk through the steps, and the right settings come out |
 | 23 | Ubuntu Desktop | 12 | Open | The VM starts straight to the desktop |
 | 24 | Install the host | 12, 20, 21, 22 | Open | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
@@ -58,7 +58,8 @@ These come on top of section 4 in the build plan of the MVP.
 
 - **Needs:** 3.
 - **Files:** `src/disk.rs`, `src/check.rs`.
-- **Build:** setup also accepts an empty partition, and it finds free space behind the last partition and makes one there. Only on a GPT disk. Everything else on the disk stays as it is.
+- **Build:** setup also accepts an empty partition, and it finds free space behind the last partition and makes one there. On GPT and on MBR: Alpine's `setup-disk` makes MBR. Everything else on the disk stays as it is.
+- **Also:** a one-disk option for `tests/machine/machine.sh`, and the steps to install Alpine on a part of a disk in `skill/SKILL.md`. A normal install gives Alpine the whole disk, so that takes partitions made by hand and `setup-disk -m sys <mounted folder>`. Thread 13 needs those steps.
 - **Test:** this can destroy data, so it gets tests, like thread 3. A partition with something on it, a mounted one, and a disk without free space are refused.
 - **Done when:** a test machine with Alpine on 32 GB of a 120 GB disk, and no second disk, ends with a working `vms setup --yes`.
 
@@ -76,6 +77,7 @@ These come on top of section 4 in the build plan of the MVP.
 - **Watch out:**
   - Use `linux-lts` with the firmware for network and graphics cards only. All firmware together is very large.
   - Look for `ssh-keys` on other USB partitions too, for Ventoy.
+  - The packages for the host are the lists in `setup.rs` and `create.rs`, plus `agetty`, CPU microcode, boot loaders and the firmware. Without firmware that was 244 MB.
 - **The owner tries it** on Windows or a Mac: does the drive show up?
 
 ### Thread 22: the installer steps
@@ -102,14 +104,21 @@ These come on top of section 4 in the build plan of the MVP.
   - `vms setup` makes this VM everywhere. Ubuntu Server goes out of the code.
   - Name, keys, time zone and fixed address come from the settings.
   - Write each step to the progress file from section 3.
-  - `vms ssh` logs in as `agent`, and the host's own key goes to that user.
+  - Keys: the owner's keys go to `agent`, and `vms ssh` logs in as `agent`. The host's own key goes to `root` too: the host itself logs in as root, for example to put `vms` in the VM. The proof only gave keys to `agent`.
+  - Ubuntu's installer runs in a temporary VM, not in the defined `vmsitter`. Hold the lock and keep the mark `creating`. Define the real VM, without DVDs, only after the installer has switched itself off. Otherwise an install that was cut off looks like a finished VM.
+  - What `guest/setup.sh` does moves into the finish script: fewer log lines from the guest agent, and `fstrim.timer`. That script runs in a chroot: enable services there, do not start them.
+  - A time limit on "no progress" instead of a total one, because 6 GB can take longer than 30 minutes. Progress comes from the size of the `.part` file.
   - A VM that is there already stays as it is. It becomes a desktop at the next wipe.
   - `vms wipe` takes the same road.
-- **Done when:** `vms setup --yes` ends at a desktop without a click, `vms screen` shows it, `vms ssh` works, and a wipe gives the same again without a download.
+  - Memory becomes an option of `tests/machine/machine.sh`. Measure the real minimum for `vms check`. Update `skill/SKILL.md`.
+- **Done when:** `vms setup --yes` ends at a desktop without a click, `vms screen` shows it, `vms ssh` works, and a wipe gives the same again without the 6 GB download.
 - **Learned from the test:**
   - Without `autoinstall` on the start line Ubuntu asks for a yes before it erases.
   - Without `id: ubuntu-desktop` you get the small desktop.
-  - SSH and the guest agent are not on the ISO. Supply `openssh-server`, `openssh-sftp-server`, `openssh-client`, `qemu-guest-agent`, `ubuntu-virt` and `ubuntu-helper-virt-hwe`.
+  - SSH and the guest agent are not on the ISO. Supply `openssh-server`, `openssh-sftp-server`, `openssh-client`, `qemu-guest-agent`, `ubuntu-virt` and `ubuntu-helper-virt-hwe`. Setup has internet, so try `packages: [openssh-server, qemu-guest-agent]` in the answers first. That is simpler, but was not tested.
+  - For the first 2 minutes nothing is written to the disk and the screen does not change. Two installs took 611 and 884 seconds, without internet.
+  - The test used `virtio-vga` and old BIOS, plain QEMU without libvirt. The code has `vga`.
+  - Waiting until the VM answers is made for the cloud image (`cloud-init status --wait` and our guest script). Not tested on the Desktop.
   - The installer can take 90 seconds to switch itself off at the end. That is normal.
   - The welcome window has two services. Mask both.
   - The password store says it is locked until an app uses it. It then opens without a question.
@@ -124,6 +133,8 @@ These come on top of section 4 in the build plan of the MVP.
 - **Build:**
   - Check first: virtualization, memory, disk size, network cable, internet. Nothing is written before that.
   - Split the disk, install Alpine from the stick's own packages with `setup-disk -m sys` on a mounted folder, put in our program, the settings and the keys.
+  - Install `linux-lts` and put `psi=1` in the start line right away, so the first `vms setup --yes` needs no restart. If it still ends with exit code 3 (restart needed): restart once and go on.
+  - Empty the start and the end of partition 3, because setup refuses leftovers of an old system. Only after "Erase and install", and only on the chosen disk.
   - The host's network: automatic, or the fixed address from the settings.
   - SSH with keys only. The password is for the keyboard only. None chosen? Then root's password is locked.
   - Restart. At the first start a service runs `vms setup --yes` until it has worked once.
@@ -136,6 +147,7 @@ These come on top of section 4 in the build plan of the MVP.
 - **Needs:** 23. The names are in section 3, so it does not have to wait for 22.
 - **Files:** `guest/tools.sh`, `guest/AGENTS.md`, `guest/limits.sh`, and one call in `src/create.rs`.
 - **Build:**
+  - The tools are installed inside setup, while it holds the lock. So the first daily snapshot has them.
   - Each tool is a small function with its official way to install. One retry. A failed tool does not stop the others, and goes into `attention/tools`.
   - The note goes to `/etc/claude-code/CLAUDE.md`, and for Codex into `/etc/codex/managed_config.toml`. At most 15 lines.
   - The limits: `kernel.apparmor_restrict_unprivileged_userns = 0`, more `fs.inotify` watches, more open files, and `/tmp` on the disk.
@@ -174,7 +186,7 @@ The leader does these on a fresh test machine, with what is on `develop`.
 | After | Check |
 |---|---|
 | Wave 1 (20, 21, 22 and 26) | Start the ISO with a key on the stick and walk through the steps. Nothing is erased yet. `vms setup --yes` works on a machine with one disk |
-| Wave 2 (23 and 24) | From the stick to the Ubuntu desktop in one go, on a machine with one empty disk. Then `vms wipe`, and the desktop is back without a download |
+| Wave 2 (23 and 24) | From the stick to the Ubuntu desktop in one go, on a machine with one empty disk. Then `vms wipe`, and the desktop is back without the 6 GB download |
 | Wave 3 (25 and 27) | Install with every tool ticked, from the ISO that GitHub built |
 
 ## 6. After 0.2
