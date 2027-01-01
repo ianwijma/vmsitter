@@ -22,17 +22,73 @@ vmsitter turns a machine into a **host** (Alpine) that guards **one Ubuntu 26.04
 - A machine with **Alpine Linux** on x86_64, and root over SSH. Other systems cannot be the host.
 - Virtualization on (VT-x or AMD-V; for a Proxmox VM: CPU type `host`).
 - At least 3 GB of memory, better 8 GB.
-- One **whole, empty disk** of at least 64 GB: no partitions, no data. Not the system disk.
+- Room for the VM, at least 64 GB, one of:
+  - a **whole, empty disk**: no partitions, no data;
+  - an **empty partition**;
+  - **free space at the end of the disk Alpine is on** (behind its last partition; space between partitions does not count). Setup makes a partition there and leaves the others as they are. See [Alpine on a part of a disk](#alpine-on-a-part-of-a-disk).
 - A **wired** network with DHCP that allows a second MAC address (the VM gets its own address). No Wi-Fi.
 - Internet: Alpine packages, and the Ubuntu image (about 850 MB) from cloud-images.ubuntu.com.
 - The public SSH keys that may log in to the VM.
+
+## Alpine on a part of a disk
+
+Only for a machine with one disk that may be **erased completely**. These steps destroy everything on it: get the owner's clear yes first. A normal `setup-alpine` gives Alpine the whole disk, so the partitions are made by hand.
+
+Start the machine from Alpine's installer (a USB stick) and log in as `root`. Run `setup-alpine` as usual (network, SSH server, your key), but answer **`none`** to "Which disk(s) would you like to use?". Then find the disk with `apk add sfdisk e2fsprogs dosfstools && sfdisk -l`. Check size and model twice: `/dev/sda` below stands for that disk, and it is erased. On NVMe the disk is `/dev/nvme0n1` and its partitions are `/dev/nvme0n1p1`, `p2`, `p3`.
+
+`ls /sys/firmware/efi` shows which of the two you need.
+
+**UEFI** (the folder is there):
+
+```sh
+printf 'label: gpt\nsize=300M, type=uefi\nsize=32G, type=linux\nsize=+, type=linux\n' | sfdisk /dev/sda
+mdev -s
+# The third partition is for the VM. Nothing of an old system may stay on it.
+dd if=/dev/zero of=/dev/sda3 bs=1M count=1
+dd if=/dev/zero of=/dev/sda3 bs=512 count=2048 seek=$(($(blockdev --getsz /dev/sda3) - 2048))
+mkfs.vfat -F 32 /dev/sda1
+mkfs.ext4 /dev/sda2
+modprobe ext4
+modprobe vfat
+mount -t ext4 /dev/sda2 /mnt
+mkdir -p /mnt/boot/efi
+mount -t vfat /dev/sda1 /mnt/boot/efi
+setup-disk -m sys /mnt
+cp -a /root/.ssh /mnt/root/
+umount /mnt/boot/efi /mnt
+reboot
+```
+
+**BIOS** (the folder is not there). An MBR reaches 2 TB at most:
+
+```sh
+printf 'label: dos\nsize=300M, type=83, bootable\nsize=32G, type=83\nsize=+, type=83\n' | sfdisk /dev/sda
+mdev -s
+dd if=/dev/zero of=/dev/sda3 bs=1M count=1
+dd if=/dev/zero of=/dev/sda3 bs=512 count=2048 seek=$(($(blockdev --getsz /dev/sda3) - 2048))
+mkfs.ext4 /dev/sda1
+mkfs.ext4 /dev/sda2
+modprobe ext4
+mount -t ext4 /dev/sda2 /mnt
+mkdir /mnt/boot
+mount -t ext4 /dev/sda1 /mnt/boot
+setup-disk -m sys /mnt
+# Without this the disk does not start: setup-disk leaves it out for a mounted folder.
+dd if=/usr/share/syslinux/mbr.bin of=/dev/sda bs=440 count=1 conv=notrunc
+cp -a /root/.ssh /mnt/root/
+umount /mnt/boot /mnt
+reboot
+```
+
+Take the installer stick out. In the settings file, set `disk = "/dev/sda3"`. Setup saves it under a name that stays (`/dev/disk/by-partuuid/...`).
 
 ## Settings file
 
 `/etc/vmsitter/settings.toml` on the host. For an install without questions, `disk` and `ssh_keys` are required, the rest is optional.
 
 ```toml
-disk = "/dev/sdb"                   # the empty disk for the VM
+disk = "/dev/sdb"                   # an empty disk or partition, or the disk Alpine is on
+                                    # (then the free space at its end is used)
 ssh_keys = ["ssh-ed25519 AAAA... me"]
 host_name = "otter"                 # default: the name the machine has now
 vm_name = "otter-vm"                # default: <host_name>-vm
@@ -40,7 +96,7 @@ memory_mb = 6144                    # default: all but 1 GB (2 GB above 64 GB)
 silent_minutes = 10                 # reset a VM that is silent this long
 ```
 
-A misspelled key is ignored without a word. Setup may rewrite the file and drop comments. Find the disk with `lsblk`; if the file you were given names a disk that is not empty, stop and ask.
+A misspelled key is ignored without a word. Setup may rewrite the file and drop comments. `vms check` shows what can be used; if the file you were given names something else, or a disk with data on it, stop and ask.
 
 ## Install
 
@@ -70,7 +126,7 @@ nohup sh -c 'vms setup --yes; echo "exit $?"' >/root/vms-setup.log 2>&1 &
 tail -n 5 /root/vms-setup.log      # repeat until it ends with "exit N"
 ```
 
-**Restart, on a machine that is itself a VM:** setup stops once with `RESTART NEEDED` (exit code 3). That is not a failure. Run `reboot`, wait until SSH answers again, and run `vms setup --yes` again. It goes on where it was.
+**Restart, mostly on a machine that is itself a VM:** setup stops once with `RESTART NEEDED` (exit code 3). That is not a failure. Run `reboot`, wait until SSH answers again, and run `vms setup --yes` again. It goes on where it was.
 
 Done = setup ends with exit code 0 and prints the addresses of the host and the VM. Running setup again is always safe: what is there is left as it is.
 
@@ -144,7 +200,8 @@ These lines in the service log are normal: `waiting for another change to the VM
 | `Stats: nothing new` or no answer | `rc-service vmsitter status`, then the log |
 | Setup or a command fails | Read the message, it says what to do. Running `vms setup` again is safe |
 | `did not work yet ... Trying again` | Harmless if setup goes on. Keep the whole output and tell the owner |
-| `is not empty`, `holds data`, or a hint to empty a disk | Stop and ask the owner |
+| `is not empty`, `holds data`, `older system`, or a hint to empty a disk | Stop and ask the owner |
+| `partition table ... is not as expected` | Stop. Do not restart the machine. Tell the owner; the old table is in `/var/lib/vmsitter/partitions-before.txt` |
 
 Do not edit files in `/var/lib/vmsitter/` and do not use `virsh` or LVM commands to change things: use `vms`. Looking is fine.
 

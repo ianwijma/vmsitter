@@ -151,15 +151,19 @@ fn disk_space() -> Result<Item> {
         // A pool that is not finished: one more line, not the end of the check.
         Err(error) => return Ok(item(Level::Stop, format!("{error:#}"))),
     }
-    let disks = System::read()?.empty_disks()?;
-    Ok(if disks.is_empty() {
-        item(
-            Level::Stop,
-            "no empty disk of at least 64 GB. Add one. A disk with anything on it is never used",
-        )
+    let (choices, why) = System::read()?.choices()?;
+    Ok(if choices.is_empty() {
+        let mut text = String::from(
+            "no empty disk or partition of at least 64 GB, and no room next to Alpine. Add a \
+             disk. What has anything on it is never used",
+        );
+        if let Some(why) = why {
+            text += &format!("\n      {why}");
+        }
+        item(Level::Stop, text)
     } else {
-        let list: Vec<String> = disks.iter().map(ToString::to_string).collect();
-        item(Level::Fine, format!("empty disk: {}", list.join(", ")))
+        let list: Vec<String> = choices.iter().map(ToString::to_string).collect();
+        item(Level::Fine, format!("for the VM: {}", list.join("; ")))
     })
 }
 

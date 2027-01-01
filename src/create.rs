@@ -116,7 +116,8 @@ fn change_kernel() -> Result<()> {
 
     const BOOT: &str = "/etc/update-extlinux.conf";
     let Ok(config) = fs::read_to_string(BOOT) else {
-        bail!("make linux-lts the kernel that starts, restart, and run `vms setup` again");
+        start_lts_with_grub()?;
+        return Err(RestartNeeded("The new kernel starts after a restart.").into());
     };
     let config: String = config
         .lines()
@@ -131,13 +132,31 @@ fn change_kernel() -> Result<()> {
         .collect();
     fs::write(BOOT, config).with_context(|| format!("cannot write {BOOT}"))?;
     run("update-extlinux", &[], LONG)?;
-    Err(RestartNeeded.into())
+    Err(RestartNeeded("The new kernel starts after a restart.").into())
+}
+
+/// A machine with UEFI starts with GRUB, which keeps `virt` as its first choice.
+fn start_lts_with_grub() -> Result<()> {
+    const DEFAULTS: &str = "/etc/default/grub";
+    const TOP: &str = "GRUB_TOP_LEVEL=";
+    let Ok(config) = fs::read_to_string(DEFAULTS) else {
+        bail!("make linux-lts the kernel that starts, restart, and run `vms setup` again");
+    };
+    let mut lines: Vec<&str> = config
+        .lines()
+        .filter(|line| !line.starts_with(TOP))
+        .collect();
+    lines.push("GRUB_TOP_LEVEL=\"/boot/vmlinuz-lts\"");
+    fs::write(DEFAULTS, lines.join("\n") + "\n")
+        .with_context(|| format!("cannot write {DEFAULTS}"))?;
+    run("grub-mkconfig", &["-o", "/boot/grub/grub.cfg"], LONG)?;
+    Ok(())
 }
 
 /// Not a failure: setup did its part, and goes on after a restart. `main` shows it
-/// as that, with its own exit code.
+/// as that, with its own exit code. It holds what the restart is for.
 #[derive(Debug)]
-pub struct RestartNeeded;
+pub struct RestartNeeded(pub &'static str);
 
 impl RestartNeeded {
     pub const EXIT_CODE: u8 = 3;
@@ -145,10 +164,12 @@ impl RestartNeeded {
 
 impl std::fmt::Display for RestartNeeded {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str(
-            "RESTART NEEDED, nothing failed. The new kernel starts after a restart.\n\
+        write!(
+            f,
+            "RESTART NEEDED, nothing failed. {}\n\
              Restart this machine now (`reboot`), then run `vms setup` again \
              (agents: `vms setup --yes`).",
+            self.0
         )
     }
 }

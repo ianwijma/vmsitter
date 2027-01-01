@@ -3,6 +3,9 @@
 #
 #   tests/machine/machine.sh up               a fresh Alpine machine with an empty 80 GB disk
 #   tests/machine/machine.sh up --practice    the same, plus libvirt and a tiny VM "vmsitter"
+#   tests/machine/machine.sh up --one-disk mbr|gpt
+#                                             one disk of 120 GB, Alpine on 32 GB of it and the
+#                                             rest free. gpt starts with UEFI (package "ovmf")
 #   tests/machine/machine.sh ssh [command]    log in as root, or run one command
 #   tests/machine/machine.sh copy FILE... DIR copy files or folders into the machine
 #   tests/machine/machine.sh down             stop it and delete its disks
@@ -44,6 +47,8 @@ ID=$(printf %s "$ROOT" | sha256sum | cut -c1-8)
 DIR=$CACHE/machines/$ID
 KEY=$CACHE/id_ed25519
 BASE=$CACHE/base/alpine-$ALPINE_FULL-$IMAGE
+OVMF_CODE=${VMSITTER_TEST_OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}
+OVMF_VARS=${VMSITTER_TEST_OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}
 
 HTTP_PID=
 BUILDING=
@@ -107,10 +112,16 @@ wait_for() {
     done
 }
 
-# start FOLDER [more QEMU options]: uses system.raw and data.raw in the folder.
+# start FOLDER [more QEMU options]: uses system.raw in the folder, and data.raw and
+# vars.fd (UEFI) when they are there.
 start() {
-    local dir=$1 ssh_port vm_port cpus
+    local dir=$1 ssh_port vm_port cpus more=()
     shift
+    [ ! -f "$dir/data.raw" ] || more+=(-drive "file=$dir/data.raw,if=virtio,format=raw,discard=unmap")
+    [ ! -f "$dir/vars.fd" ] || more+=(
+        -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE"
+        -drive "if=pflash,format=raw,file=$dir/vars.fd"
+    )
     ssh_port=$(free_port $((20000 + 16#$ID % 5000 * 2)))
     vm_port=$(free_port $((ssh_port + 1)))
     echo "$ssh_port $vm_port" >"$dir/ports"
@@ -118,7 +129,7 @@ start() {
     [ "$cpus" -le 4 ] || cpus=4
     qemu-system-x86_64 -enable-kvm -cpu host -smp "$cpus" -m 4096 \
         -drive "file=$dir/system.raw,if=virtio,format=raw,discard=unmap" \
-        -drive "file=$dir/data.raw,if=virtio,format=raw,discard=unmap" \
+        "${more[@]}" \
         -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$ssh_port-:22,hostfwd=tcp:127.0.0.1:$vm_port-10.0.2.16:22" \
         -device virtio-net-pci,netdev=net -device virtio-rng-pci \
         -display none -serial "file:$dir/console.log" \
@@ -156,8 +167,9 @@ trap cleanup EXIT
 
 copy_disks() {
     local disk
-    for disk in system.raw data.raw; do
-        cp --sparse=always --reflink=auto "$1/$disk" "$2/$disk"
+    rm -f "$2/data.raw" "$2/vars.fd"
+    for disk in system.raw data.raw vars.fd; do
+        [ ! -f "$1/$disk" ] || cp --sparse=always --reflink=auto "$1/$disk" "$2/$disk"
     done
 }
 
@@ -180,8 +192,10 @@ download() {
 }
 
 # Install Alpine from the network files onto an empty disk.
+# build_base FOLDER [mbr|gpt]: with mbr or gpt there is one disk of 120 GB, and Alpine
+# only gets the first 32 GB of it. mbr starts with a BIOS, gpt with UEFI.
 build_base() {
-    local work=$CACHE/base/work web http_port boot
+    local base=$1 table=${2:-} work=$CACHE/base/work${2:+-$2} web http_port boot
     download
     say "Installing Alpine (once)..."
     stop "$work"
@@ -190,8 +204,17 @@ build_base() {
     mkdir -p "$web"
     boot=$(dirname "$(find "$NETBOOT" -name vmlinuz-virt | head -1)")
     cp "$boot/modloop-virt" "$KEY.pub" "$web/"
-    truncate -s 16G "$work/system.raw"
-    truncate -s 80G "$work/data.raw"
+    case "$table" in
+    '')
+        truncate -s 16G "$work/system.raw"
+        truncate -s 80G "$work/data.raw"
+        ;;
+    mbr) truncate -s 120G "$work/system.raw" ;;
+    gpt)
+        truncate -s 120G "$work/system.raw"
+        cp "$OVMF_VARS" "$work/vars.fd"
+        ;;
+    esac
 
     http_port=$(free_port 18000)
     python3 -m http.server "$http_port" --bind 127.0.0.1 --directory "$web" >"$work/http.log" 2>&1 9>&- &
@@ -201,9 +224,10 @@ build_base() {
         "console=ttyS0 ip=dhcp alpine_repo=http://$MIRROR/v$ALPINE/main modloop=http://10.0.2.2:$http_port/modloop-virt ssh_key=http://10.0.2.2:$http_port/id_ed25519.pub"
     wait_for 300 "$work" true
 
-    timeout 600 bash -c "$(declare -f remote); KEY=\$1; remote \"\$2\" sh -s -- \"\$3\"" _ \
-        "$KEY" "$work" "https://$MIRROR/v$ALPINE" >"$CACHE/base/install.log" 2>&1 <<'EOF' || die "the install failed. See $CACHE/base/install.log"
+    timeout 600 bash -c "$(declare -f remote); KEY=\$1; remote \"\$2\" sh -s -- \"\$3\" \"\$4\"" _ \
+        "$KEY" "$work" "https://$MIRROR/v$ALPINE" "$table" >"$CACHE/base/install$table.log" 2>&1 <<'EOF' || die "the install failed. See $CACHE/base/install$table.log"
 set -eu
+table=${2:-}
 printf '%s\n' "$1/main" "$1/community" >/etc/apk/repositories
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\n' >/etc/network/interfaces
 setup-hostname testhost
@@ -211,28 +235,57 @@ apk update -q
 apk add -q openssh
 rc-update -q add networking boot
 rc-update -q add sshd default
-ERASE_DISKS=/dev/vda SWAP_SIZE=0 setup-disk -q -m sys /dev/vda
 mkdir -p /target
-for part in /dev/vda[0-9]; do
-    mount "$part" /target 2>/dev/null || continue
-    [ -d /target/etc ] && break
-    umount /target
-done
+if [ -z "$table" ]; then
+    ERASE_DISKS=/dev/vda SWAP_SIZE=0 setup-disk -q -m sys /dev/vda
+    for part in /dev/vda[0-9]; do
+        mount "$part" /target 2>/dev/null || continue
+        [ -d /target/etc ] && break
+        umount /target
+    done
+    boot=$(blkid -L boot || echo /dev/vda1)
+    mountpoint -q /target/boot || mount "$boot" /target/boot
+else
+    # The steps of skill/SKILL.md: partitions by hand, then Alpine into a mounted folder.
+    apk add -q sfdisk e2fsprogs dosfstools
+    if [ "$table" = mbr ]; then
+        printf 'label: dos\nsize=300M, type=83, bootable\nsize=31G, type=83\n' | sfdisk -q /dev/vda
+        boot_at=/boot
+    else
+        printf 'label: gpt\nsize=300M, type=uefi\nsize=31G, type=linux\n' | sfdisk -q /dev/vda
+        boot_at=/boot/efi
+    fi
+    mdev -s
+    if [ "$table" = mbr ]; then mkfs.ext4 -q /dev/vda1; else mkfs.vfat -F 32 /dev/vda1; fi
+    mkfs.ext4 -q /dev/vda2
+    modprobe ext4
+    modprobe vfat
+    mount -t ext4 /dev/vda2 /target
+    mkdir -p "/target$boot_at"
+    mount "/dev/vda1" "/target$boot_at"
+    setup-disk -q -m sys /target
+    # setup-disk writes no start code to the disk when it gets a folder.
+    [ "$table" != mbr ] || dd if=/usr/share/syslinux/mbr.bin of=/dev/vda bs=440 count=1 conv=notrunc
+fi
 cp -a /root/.ssh /target/root/
-boot=$(blkid -L boot || echo /dev/vda1)
-mountpoint -q /target/boot || mount "$boot" /target/boot
 # psi=1 gives the stall stats.
-sed -i '/^ *APPEND /s/$/ psi=1 console=ttyS0/' /target/boot/extlinux.conf
-sed -i 's/^default_kernel_opts="/&psi=1 console=ttyS0 /' /target/etc/update-extlinux.conf
-grep -q psi=1 /target/boot/extlinux.conf
+if [ "$table" = gpt ]; then
+    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&psi=1 console=ttyS0 /' /target/etc/default/grub
+    sed -i '/^[[:space:]]*linux[[:space:]]/s/$/ psi=1 console=ttyS0/' /target/boot/grub/grub.cfg
+    grep -q psi=1 /target/boot/grub/grub.cfg
+else
+    sed -i '/^ *APPEND /s/$/ psi=1 console=ttyS0/' /target/boot/extlinux.conf
+    sed -i 's/^default_kernel_opts="/&psi=1 console=ttyS0 /' /target/etc/update-extlinux.conf
+    grep -q psi=1 /target/boot/extlinux.conf
+fi
 EOF
     power_off "$work"
     kill "$HTTP_PID" 2>/dev/null || true
     HTTP_PID=
     BUILDING=
-    mkdir -p "$BASE"
-    copy_disks "$work" "$BASE"
-    touch "$BASE/complete"
+    mkdir -p "$base"
+    copy_disks "$work" "$base"
+    touch "$base/complete"
     rm -rf "$work"
 }
 
@@ -343,25 +396,37 @@ EOF
 }
 
 up() {
-    local practice='' from=$BASE pid ssh_port vm_port
+    local practice='' table='' kind='' from=$BASE pid ssh_port vm_port
     case "${1:-}" in
     '') ;;
-    --practice) practice=yes ;;
+    --practice) practice=yes kind=practice ;;
+    --one-disk)
+        table=${2:-}
+        [ "$table" = mbr ] || [ "$table" = gpt ] || die "use: up --one-disk mbr|gpt"
+        kind=one-disk-$table
+        from=$BASE-$table
+        ;;
     *) die "unknown option '$1'" ;;
     esac
     check_host
     [ -z "$practice" ] || check_nested
+    [ "$table" != gpt ] || [ -f "$OVMF_CODE" ] && [ -f "$OVMF_VARS" ] ||
+        die "no UEFI firmware ($OVMF_CODE). Install the 'ovmf' package."
     mkdir -p "$CACHE/downloads" "$CACHE/base" "$DIR"
 
     if pid=$(running "$DIR"); then
-        [ "$(cat "$DIR/kind")" = "${practice:+practice}" ] || die "another kind of machine is running. Run 'down' first."
+        [ "$(cat "$DIR/kind")" = "$kind" ] || die "another kind of machine is running. Run 'down' first."
         say "The machine is already running."
     else
         # Only one build at a time. Other worktrees wait here and then use the result.
         exec 9>"$CACHE/lock"
         flock -w 2400 9 || die "another 'up' is still making the saved copy."
         [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C vmsitter-test -f "$KEY"
-        [ -f "$BASE/complete" ] || build_base
+        if [ -n "$table" ]; then
+            [ -f "$from/complete" ] || build_base "$from" "$table"
+        else
+            [ -f "$BASE/complete" ] || build_base "$BASE"
+        fi
         if [ -n "$practice" ]; then
             [ -f "$BASE-practice/complete" ] || build_practice
             from=$BASE-practice
@@ -369,7 +434,7 @@ up() {
         exec 9>&-
 
         copy_disks "$from" "$DIR"
-        printf %s "${practice:+practice}" >"$DIR/kind"
+        printf %s "$kind" >"$DIR/kind"
         BUILDING=$DIR
         start "$DIR"
     fi
