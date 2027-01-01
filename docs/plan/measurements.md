@@ -11,7 +11,7 @@ Back to [the plan](../index.md). This is thread 7 of the [build plan](../build-p
 | libvirt stuck: can we stop the VM without it? | **Yes**, by killing QEMU |
 | libvirt stuck: can we start the VM without it? | **No.** But we can repair libvirt without touching a running VM |
 | VM under full load: does SSH to the host answer within 2 s? | **Mostly, not always.** 13 of 552 logins took longer, the worst 6.4 s. None failed |
-| VM inside a VM: how much slower? | One level deeper, a build took **about 1.6×** as long. Small reads and writes were **3 to 7×** slower |
+| Devbox in Proxmox: how much slower is a VM inside the devbox? | Build: **hardly at all**. Disk reads: **a third to two thirds** slower. [Details](#4-speed-of-a-vm-inside-a-vm) |
 
 **Sections 1 and 2 were measured on the test machine:** Alpine, libvirt 12.9.0, a tiny Alpine VM inside a VM, with the same disk settings as the real VM. "Stuck" is `dmsetup suspend`: reads and writes wait and never fail. Most rounds ran once for each disk. A real broken disk can behave differently.
 
