@@ -67,6 +67,8 @@ After a SIGKILL, `virsh domstate` still said `running`. After a `destroy` or SIG
 
 A killed `libvirtd` (not only stuck) also leaves the VM running.
 
+**Repair with the disk stuck too** (QEMU already killed, still in state D): safe. The new `libvirtd` keeps the pid file, still says `running`, and refuses `virsh start`. No second QEMU. When the disk came back the VM went `shut off` and started fine.
+
 ## For thread 8
 
 ### Fix first: "QEMU is really gone"
@@ -90,13 +92,14 @@ Take the lock. Do nothing if `stopped` or `disabled` is there.
 | 1 | `virsh domstate` | 10 s | Step 2 |
 | 2 | Repair libvirt: `kill -9` the pid in `/run/libvirtd.pid` (check that it is libvirtd), `rc-service libvirtd restart`, `domstate` again | 10 s, 30 s, 10 s | Write `attention/guard` |
 | 3 | Is QEMU killed but stuck (table above)? | | Write `attention/guard`, do not start, do not count a try. Look again later |
-| 4 | VM `shut off`: `virsh start` | 60 s | Count a try |
+| 4 | VM `shut off`: `virsh start` | 60 s | Write `attention/guard` |
 | 5 | Running but silent for 10 minutes: save the evidence **first** | 10 s per `virsh` call | Go on without the missing part |
 | 6 | `virsh reset` | 30 s | Step 7 |
 | 7 | `virsh destroy` | 30 s | Step 8 |
 | 8 | SIGKILL QEMU, wait until really gone | 10 s | Step 3 |
-| 9 | `virsh start` | 60 s | Count a try |
+| 9 | `virsh start` | 60 s | Write `attention/guard` |
 
+- **Every `virsh start` is a try** (steps 4 and 9), also when it works. After three in an hour: stop, and write `attention/guard`.
 - **Do not trust `running` alone.** Check the process too (step 3).
 - **Evidence before reset.** A hung reset blocks the screenshot.
 - **A stuck disk rarely reaches step 5,** because the guest agent still answers. When the disk comes back, the VM simply goes on.
