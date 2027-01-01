@@ -637,7 +637,7 @@ impl Answers {
 
     /// The settings for the host. Only with checked answers.
     fn settings(&self, stick: &Stick, disk: &Disk) -> Settings {
-        let fixed = |value: &String| Some(value.clone()).filter(|_| self.fixed);
+        let fixed = |value: &String| self.fixed.then(|| value.clone());
         let tools = TOOLS.iter().zip(self.tools).filter(|(_, on)| *on);
         Settings {
             host_name: Some(self.host_name.clone()),
