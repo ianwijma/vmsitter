@@ -1,10 +1,12 @@
 //! `vms ssh`, over the direct line (vsock): it works without any network.
 
+use std::fs::File;
 use std::os::unix::process::CommandExt;
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::run::run;
 
@@ -67,6 +69,35 @@ pub fn answers() -> bool {
         Duration::from_secs(10),
     )
     .is_ok_and(|said| said.starts_with("SSH-"))
+}
+
+/// Runs a script in the VM with a file as its input, and only says whether it worked.
+/// What the VM prints is thrown away, so it cannot fill our memory.
+pub fn feed(script: &str, input: File, limit: Duration) -> Result<()> {
+    let mut child = Command::new("ssh")
+        .args(["-o", "BatchMode=yes"])
+        .args(args())
+        .arg(script)
+        .stdin(input)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("cannot start ssh")?;
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            if status.success() {
+                return Ok(());
+            }
+            bail!("the VM could not be reached, or it could not do it ({status})");
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            thread::spawn(move || child.wait());
+            bail!("the VM took longer than {limit:?}");
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// A login by a person or an agent, so it has no time limit.

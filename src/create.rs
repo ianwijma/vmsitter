@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::run::run;
 use crate::settings::Settings;
-use crate::ssh;
+use crate::{gate, ssh};
 
 const IMAGE_URL: &str = "https://cloud-images.ubuntu.com/releases/26.04/release";
 const IMAGE_NAME: &str = "ubuntu-26.04-server-cloudimg-amd64.img";
@@ -61,6 +61,10 @@ pub fn make_vm(settings: &Settings) -> Result<()> {
         virsh(&["start", "vmsitter"])?;
     }
     wait_until_it_answers()?;
+    // So `vms` works in there right away. The service keeps it current from then on.
+    if let Err(error) = gate::install() {
+        println!("`vms` is not in the VM yet, the service tries again: {error:#}");
+    }
     show_addresses()
 }
 
