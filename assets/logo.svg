@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">AgentOS logo: a shield with a machine's face</title>
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <!-- Shield: safe and secure -->
+  <path d="M256 64 416 120V252C416 348 350 416 256 452 162 416 96 348 96 252V120Z" fill="#2dd4bf" stroke="#2dd4bf" stroke-width="16" stroke-linejoin="round"/>
+  <!-- Two rack units that form a face: the agent and its machine -->
+  <rect x="152" y="160" width="208" height="96" rx="24" fill="#0f172a"/>
+  <circle cx="212" cy="208" r="20" fill="#f8fafc"/>
+  <circle cx="300" cy="208" r="20" fill="#f8fafc"/>
+  <rect x="176" y="276" width="160" height="64" rx="24" fill="#0f172a"/>
+  <rect x="216" y="300" width="80" height="16" rx="8" fill="#f8fafc"/>
+</svg>
