@@ -79,11 +79,6 @@ enum Command {
     Service,
 }
 
-/// The answer of a command that no thread has built yet.
-pub fn not_built(what: &str) -> Result<()> {
-    bail!("{what}: not built yet")
-}
-
 pub fn main() -> Result<()> {
     let Some(command) = Cli::parse().command else {
         Cli::command().print_help()?;
