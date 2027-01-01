@@ -13,6 +13,7 @@ use anyhow::{Context, Result, anyhow, bail};
 
 use crate::lock::lock;
 use crate::run::run;
+use crate::{guard, snapshots};
 
 /// The name of the VM in libvirt.
 pub const VM: &str = "vmsitter";
@@ -23,6 +24,7 @@ pub const DISABLED: &str = "/var/lib/vmsitter/disabled";
 
 /// libvirt's own note of the process that is the VM.
 const QEMU_PID: &str = "/run/libvirt/qemu/vmsitter.pid";
+const LIBVIRTD_PID: &str = "/run/libvirtd.pid";
 
 /// How long the VM gets to shut down by itself.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(120);
@@ -33,7 +35,11 @@ const LONG: Duration = Duration::from_secs(30);
 
 pub fn start() -> Result<()> {
     let _lock = lock()?;
+    // A restore that was cut off leaves no disk to start from until this is done.
+    snapshots::clean_up()?;
     remove(STOPPED)?;
+    // A person asks for it: the guard gets its three tries back.
+    guard::forget_tries();
     power_on()
 }
 
@@ -48,8 +54,10 @@ pub fn stop() -> Result<()> {
 
 pub fn restart() -> Result<()> {
     let _lock = lock()?;
+    snapshots::clean_up()?;
     // No `stopped` in between: when this is cut off, the guard should start the VM.
     remove(STOPPED)?;
+    guard::forget_tries();
     power_off()?;
     power_on()
 }
@@ -82,7 +90,15 @@ pub fn state() -> Result<String> {
 
 /// The caller holds the lock.
 pub fn power_on() -> Result<()> {
+    let process = qemu()?;
+    if let Qemu::Stuck(pid) = process {
+        bail!("{}", stuck(pid));
+    }
     match state()?.as_str() {
+        // A second QEMU on the same disk would destroy it.
+        "shut off" if process != Qemu::Gone => {
+            bail!("libvirt says the VM is off, but its process (QEMU) still runs")
+        }
         "running" => println!("The VM already runs."),
         "paused" => {
             virsh(&["resume", VM], LONG)?;
@@ -100,9 +116,13 @@ pub fn power_on() -> Result<()> {
 /// Ends with the VM off: asks it to shut down, then switches it off.
 /// The caller holds the lock.
 pub fn power_off() -> Result<()> {
+    // Nothing helps until the disk is back.
+    if let Qemu::Stuck(pid) = qemu()? {
+        bail!("{}", stuck(pid));
+    }
     let state = state();
     match state.as_deref() {
-        Ok("shut off") => return Ok(()),
+        Ok("shut off") if gone() => return Ok(()),
         // It cannot hear us.
         Ok("paused") => println!("The VM is paused, so it cannot shut down by itself."),
         _ => {
@@ -123,6 +143,12 @@ pub fn power_off() -> Result<()> {
     }
 
     println!("Switching the VM off...");
+    switch_off()
+}
+
+/// Switches the VM off without asking it: through libvirt, and if that cannot, by
+/// killing QEMU. The caller holds the lock.
+pub fn switch_off() -> Result<()> {
     let problem = match virsh(&["destroy", VM], LONG) {
         Ok(_) if goes_off(OFF_WAIT) => return Ok(()),
         Ok(_) => anyhow!("the VM is still on"),
@@ -144,7 +170,9 @@ fn ask_to_shut_down() -> Result<()> {
 }
 
 fn goes_off(within: Duration) -> bool {
-    wait(within, || state().is_ok_and(|state| state == "shut off"))
+    wait(within, || {
+        state().is_ok_and(|state| state == "shut off") && gone()
+    })
 }
 
 fn wait(within: Duration, mut done: impl FnMut() -> bool) -> bool {
@@ -160,24 +188,118 @@ fn wait(within: Duration, mut done: impl FnMut() -> bool) -> bool {
     }
 }
 
-/// For when libvirt itself is stuck.
-fn kill_qemu() -> Result<()> {
-    let pid: u32 = fs::read_to_string(QEMU_PID)
-        .with_context(|| format!("cannot read {QEMU_PID}"))?
+/// The VM's process.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Qemu {
+    Gone,
+    Running(u32),
+    /// Killed, but some of it still waits for the disk. It ends when the disk comes back.
+    Stuck(u32),
+}
+
+/// Whether QEMU is gone, stuck or running, going by libvirt's note of its number.
+pub fn qemu() -> Result<Qemu> {
+    let text = match fs::read_to_string(QEMU_PID) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Qemu::Gone),
+        Err(error) => return Err(error).with_context(|| format!("cannot read {QEMU_PID}")),
+    };
+    let pid = text
         .trim()
         .parse()
         .with_context(|| format!("{QEMU_PID} holds no process number"))?;
-    // An old number may belong to another program by now.
+    Ok(process(pid))
+}
+
+fn gone() -> bool {
+    qemu().is_ok_and(|process| process == Qemu::Gone)
+}
+
+pub fn stuck(pid: u32) -> String {
+    format!(
+        "the VM's process {pid} was killed but hangs on the disk. It ends when the disk comes back"
+    )
+}
+
+fn process(pid: u32) -> Qemu {
+    let Some((name, state)) = name_and_state(pid) else {
+        return Qemu::Gone;
+    };
+    // An old number may belong to another program by now. The command line tells.
+    let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    if !command.is_empty() {
+        return if String::from_utf8_lossy(&command).contains(&format!("guest={VM},")) {
+            Qemu::Running(pid)
+        } else {
+            Qemu::Gone
+        };
+    }
+    // A process that is ending has none, so then the name has to do.
+    if !name.starts_with("qemu") {
+        return Qemu::Gone;
+    }
+    // A zombie with more threads than one: those still wait for the disk.
+    if state == 'Z' {
+        let threads = fs::read_dir(format!("/proc/{pid}/task")).map_or(0, Iterator::count);
+        return if threads > 1 {
+            Qemu::Stuck(pid)
+        } else {
+            Qemu::Gone
+        };
+    }
+    // Still ending: not gone yet.
+    Qemu::Running(pid)
+}
+
+/// The name and the state letter from `/proc/<pid>/stat`: `12 (a name) S ...`.
+fn name_and_state(pid: u32) -> Option<(String, char)> {
+    let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
+    let stat = String::from_utf8_lossy(&stat);
+    let (_, rest) = stat.split_once('(')?;
+    let (name, rest) = rest.rsplit_once(") ")?;
+    Some((name.to_owned(), rest.chars().next()?))
+}
+
+/// For when libvirt itself is stuck.
+fn kill_qemu() -> Result<()> {
+    let pid = match qemu()? {
+        Qemu::Gone => return Ok(()),
+        Qemu::Stuck(pid) => bail!("{}", stuck(pid)),
+        Qemu::Running(pid) => pid,
+    };
+    // Be sure it is the VM: an ending process has no command line to tell.
     let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
     if !String::from_utf8_lossy(&command).contains(&format!("guest={VM},")) {
-        bail!("process {pid} is not the VM");
+        bail!("cannot tell that process {pid} is the VM");
     }
     run("kill", &["-9", &pid.to_string()], SHORT)?;
-    // Gone, or only waiting for its parent to notice (an empty command line).
-    let gone =
-        || fs::read(format!("/proc/{pid}/cmdline")).map_or(true, |command| command.is_empty());
-    if !wait(OFF_WAIT, gone) {
+    if !wait(OFF_WAIT, || process(pid) == Qemu::Gone) {
         bail!("process {pid} does not die, it may be stuck on the disk");
+    }
+    Ok(())
+}
+
+/// For a libvirt that does not answer: kills a stuck libvirtd and restarts its
+/// service. A running VM does not notice. The caller holds the lock.
+pub fn repair_libvirt() -> Result<()> {
+    let pid = fs::read_to_string(LIBVIRTD_PID)
+        .ok()
+        .and_then(|text| text.trim().parse::<u32>().ok());
+    // Only libvirtd: an old number may belong to another program by now.
+    let is_libvirtd =
+        |pid| name_and_state(pid).is_some_and(|(name, state)| name == "libvirtd" && state != 'Z');
+    if let Some(pid) = pid.filter(|pid| is_libvirtd(*pid)) {
+        run("kill", &["-9", &pid.to_string()], SHORT)?;
+        wait(OFF_WAIT, || !is_libvirtd(pid));
+    }
+    let restart = run("rc-service", &["libvirtd", "restart"], LONG);
+    // The answer counts, not what the restart said. The new one needs a moment.
+    let answers = || virsh(&["list", "--name"], SHORT);
+    if !wait(SHORT, || answers().is_ok())
+        && let Err(error) = answers()
+    {
+        restart.context("cannot restart libvirtd")?;
+        return Err(error).context("libvirt still does not answer");
     }
     Ok(())
 }

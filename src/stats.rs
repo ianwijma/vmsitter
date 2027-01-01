@@ -481,7 +481,7 @@ fn day_file(time: u64) -> String {
 }
 
 /// Seconds since 1970 as `2026-12-31T23:59:59Z`.
-fn utc(time: u64) -> String {
+pub fn utc(time: u64) -> String {
     // The usual way from a day number to a date, counting years from March.
     let days = time / 86400 + 719_468;
     let day_of_era = days % 146_097;

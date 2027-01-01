@@ -13,17 +13,33 @@ pub struct Lock {
     _file: File,
 }
 
+fn open() -> Result<File> {
+    fs::create_dir_all(FOLDER).with_context(|| format!("cannot make {FOLDER}"))?;
+    File::options()
+        .create(true)
+        .append(true)
+        .open(PATH)
+        .with_context(|| format!("cannot open {PATH}"))
+}
+
+/// The lock if it is free now. `None` means something else is changing the VM.
+pub fn try_lock() -> Result<Option<Lock>> {
+    let file = open()?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Lock { _file: file })),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => {
+            Err(error).with_context(|| format!("cannot lock {PATH}"))
+        }
+    }
+}
+
 /// Waits for the lock.
 ///
 /// Take it once, in the function of the command or job. Taking it again while
 /// holding it hangs forever, also within one program.
 pub fn lock() -> Result<Lock> {
-    fs::create_dir_all(FOLDER).with_context(|| format!("cannot make {FOLDER}"))?;
-    let file = File::options()
-        .create(true)
-        .append(true)
-        .open(PATH)
-        .with_context(|| format!("cannot open {PATH}"))?;
+    let file = open()?;
     match file.try_lock() {
         Ok(()) => {}
         Err(TryLockError::WouldBlock) => {

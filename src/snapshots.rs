@@ -527,6 +527,7 @@ fn check_pool(before: f64) -> Result<f64> {
 fn chores() {
     let mut problem = String::new();
     let mut failed: Option<Instant> = None;
+    let mut untidy: Option<Instant> = None;
     loop {
         if PAUSE.swap(false, Ordering::Relaxed)
             && let Err(error) = pause()
@@ -536,7 +537,12 @@ fn chores() {
             // Again in 5 seconds: a full pool stops rising.
             PAUSE.store(true, Ordering::Relaxed);
         }
-        if let Err(error) = tidy() {
+        // It takes the main lock, so a failure is not tried again at once: the
+        // guard has to get a turn.
+        if untidy.is_none_or(|at| at.elapsed() > Duration::from_secs(60))
+            && let Err(error) = tidy()
+        {
+            untidy = Some(Instant::now());
             report(&mut problem, "tidying up", &error);
         }
         if failed.is_none_or(|at| at.elapsed() > Duration::from_secs(10 * 60)) {

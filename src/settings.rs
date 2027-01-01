@@ -23,6 +23,8 @@ pub struct Settings {
     pub ssh_keys: Vec<String>,
     /// Memory for the VM, in MiB.
     pub memory_mb: Option<u64>,
+    /// How long the VM may be silent before it is reset. 10 when not set.
+    pub silent_minutes: Option<u64>,
 }
 
 impl Settings {
