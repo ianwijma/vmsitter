@@ -41,12 +41,14 @@ This page is for the leader agent and for every thread it starts. It comes after
 **Hard rule from the owner: no machine may be wiped while we build this.**
 
 - Run the installer, `vms setup`, `vms wipe` and every disk command only inside a QEMU test machine whose disks are image files. Never directly on the machine you work on, and never on another real machine over SSH. Only `vmsitter install --try` may run outside a test machine, because it writes nothing.
-- Never give a real disk (`/dev/sd*`, `/dev/nvme*`) to QEMU or Docker, and never use `docker run --privileged` or `--device`.
+- Never give a real disk (`/dev/sd*`, `/dev/nvme*`) to QEMU or Docker, and never use `docker run --privileged`, `--device` or `-v /dev`.
+- Not sure which machine a command runs on? Stop and ask.
 - Never write the ISO to a real USB stick. The owner does that.
 - On a real box only the owner starts the installer and confirms the erase (threads 13 and 28).
 - All work on the ISO belongs on the one machine that the leader names, never on a desktop that people use.
 - Keep the SSH keys of the machine you work on away from every test. Use a throwaway key per test machine, no SSH agent, no `ssh -A`, and never mount `~/.ssh`. Do not log in to another real machine.
 - **Guard in the program (22 and 24):** `vmsitter install` refuses to write to a disk unless the machine was started from our ISO. The function that writes checks it, and there is a test for the refusal.
+- The ISO that we publish never has `unattended` or `erase` switched on (21 and 27).
 
 The agreements below come on top of section 4 in the build plan of the MVP.
 

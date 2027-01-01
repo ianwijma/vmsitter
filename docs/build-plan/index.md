@@ -295,7 +295,10 @@ The others have no briefs yet. First see how the MVP does.
 |---|---|
 | Under full load 1 in 40 logins to the host takes longer than 2 seconds. Try giving the host priority over the VM | 7 |
 | The pool was not checked for over a minute, because `lvs` hung while the test machine froze | 7 |
-| Making the pool or the VM's disk sometimes fails on a busy machine. Setup tries again and shows the error. The cause is not known | 3 |
+| Making the pool or the VM's disk sometimes fails on a busy machine. Setup tries again and shows the error. The cause is not known; seen once: "manual repair required" | 3, 11 |
 | After a kernel panic the VM is only reset after 10 minutes of silence. The console already shows the panic | 8, 12 |
 | The service log has no times | 12 |
 | `vms ssh` and `vms status` show raw errors when the VM is dead | 12 |
+| How the guard counts silence while something holds the lock was only tried in a container | 8 |
+| With `vms disable` on, an old "cannot pause" warning stays until `vms enable` | 10 |
+| The README says there is nothing to install yet. Change it when a version is published | 12 |
