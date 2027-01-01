@@ -96,6 +96,9 @@ while :; do
     vmsitter install "$@"
     code=$?
     stty sane
+    # Also on a serial line, if there is one: for a machine without a screen, and for
+    # image/test.py. A port that does not answer must not hold us up.
+    timeout 2 sh -c "echo 'vmsitter installer: ended with $code' >/dev/ttyS0" 2>/dev/null
     echo
     if [ "$code" = 0 ]; then
         echo "The installer ended."

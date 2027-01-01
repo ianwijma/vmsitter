@@ -44,7 +44,7 @@ def by_id(disk):
 
 
 class Machine:
-    def __init__(self, name, firmware, stick, disks=(), network=True, kernel=None):
+    def __init__(self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None):
         self.name, self.firmware = name, firmware
         self.folder = TEST / name
         self.folder.mkdir(parents=True)
@@ -53,7 +53,7 @@ class Machine:
         command = [
             "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-machine", "q35",
             "-smp", "2", "-m", "4096", "-display", "none", "-vga", "std",
-            "-device", "qemu-xhci",
+            "-device", "qemu-xhci,addr=0x5",
             "-drive", f"if=none,id=stick,format=raw,file={stick}",
             "-device", "usb-storage,drive=stick,removable=on,bootindex=1",
             "-monitor", f"unix:{monitor},server=on,wait=off",
@@ -65,6 +65,12 @@ class Machine:
                 "-drive", f"if=none,id=d{number},format=raw,file={path}",
                 "-device",
                 f"ide-hd,drive=d{number},bus=ide.{number},model={disk[0]},serial={disk[1]}",
+            ]
+        if nvme:
+            # On the PCI bus before the stick, as in many PCs.
+            command += [
+                "-drive", f"if=none,id=n0,format=raw,file={nvme}",
+                "-device", "nvme,drive=n0,serial=ACMENVME,addr=0x4",
             ]
         if firmware == "uefi":
             shutil.copy(OVMF / "OVMF_VARS_4M.fd", self.folder / "vars.fd")
@@ -134,6 +140,25 @@ class Machine:
             elif time.time() - since >= seconds:
                 return
         raise RuntimeError(f"{self.name}: the screen did not settle")
+
+    def wait_installer(self, limit=180):
+        """Waits for the blue of the installer's steps: nothing before them has it."""
+        end = time.time() + limit
+        while time.time() < end:
+            # A PPM picture: three lines of header, then red, green and blue per dot.
+            dots = self.screen().split(b"\n", 3)[3]
+            # The exact shade differs per screen mode.
+            blue = sum(
+                1
+                for at in range(0, len(dots) - 2, 3)
+                if dots[at + 2] > 120 and dots[at] < 40 and dots[at + 1] < 40
+            )
+            if blue > 500:
+                self.settle(3)
+                return
+            time.sleep(2)
+        self.picture("no-installer")
+        raise RuntimeError(f"{self.name}: the installer did not start")
 
     def menu(self):
         """Stops the countdown of the start menu, with "install" or the default left."""
@@ -362,6 +387,7 @@ def walk(firmware):
             machine.settle(2)
             machine.picture(step)
         machine.key("right", "ret")
+        machine.wait_serial("installer: ended with 1", 60)
         machine.settle(4)
         machine.picture("8-end")
         unchanged(name, disks, before)
@@ -377,7 +403,7 @@ def plain(firmware):
     try:
         machine.menu()
         machine.key("ret")
-        machine.settle(8)
+        machine.wait_installer()
         machine.picture("1-name")
         # Name, network, space. Then, with no key on the stick, the step that asks.
         for _ in range(3):
@@ -395,8 +421,8 @@ def unattended(firmware):
     disks, before = disks_for(name, ROCKET, SPINNER)
     machine = Machine(name, firmware, sparse_copy(TEST / "unattended.iso", TEST / f"{name}.iso"), disks)
     try:
-        time.sleep(30)
-        machine.settle(8)
+        machine.wait_serial("installer: ended with 1")
+        machine.settle(4)
         machine.picture("end")
         unchanged(name, disks, before)
     finally:
@@ -439,6 +465,24 @@ def host_install(firmware):
         machine.close()
 
 
+def nvme_first(firmware):
+    """A drive that comes before the stick: the menu must still find its own files."""
+    name = f"nvme-{firmware}"
+    disk = blank(TEST / f"{name}-nvme.raw", 500 * GB)
+    before = fingerprint(disk)
+    stick = sparse_copy(TEST / "keys.iso", TEST / f"{name}.iso")
+    machine = Machine(name, firmware, stick, nvme=disk)
+    try:
+        machine.menu()
+        machine.key("ret")
+        machine.wait_installer()
+        machine.picture("installer")
+        if fingerprint(disk) != before:
+            raise RuntimeError(f"{name}: the NVMe disk was written to")
+    finally:
+        machine.close()
+
+
 def rescue(firmware):
     """The rescue entry: what the start system has, without the word for installing."""
     name = f"rescue-{firmware}"
@@ -475,8 +519,7 @@ def ventoy(firmware):
     kernel = (TEST / "vmlinuz", TEST / "initramfs", "quiet loglevel=3 nomodeset vmsitter.iso=1")
     machine = Machine(name, firmware, sparse_copy(TEST / "ventoy.raw", TEST / f"{name}.img"), disks, kernel=kernel)
     try:
-        time.sleep(30)
-        machine.settle(8)
+        machine.wait_installer()
         for _ in range(5):
             machine.key("ret")
             machine.settle(2)
@@ -496,6 +539,7 @@ TRIES = {
     "host-bios": (host, "bios"),
     "host-uefi": (host, "uefi"),
     "again-bios": (host_install, "bios"),
+    "nvme-uefi": (nvme_first, "uefi"),
     "rescue-bios": (rescue, "bios"),
     "rescue-uefi": (rescue, "uefi"),
     "ventoy-bios": (ventoy, "bios"),

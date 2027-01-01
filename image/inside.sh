@@ -179,7 +179,7 @@ mksquashfs "$LIVE" "$ISO/vmsitter/live.sqfs" -quiet -noappend -no-progress \
     -comp zstd -Xcompression-level 19 -wildcards -e 'boot/*' 'var/cache/apk/*'
 
 say "Boot loaders"
-cp "$IMAGE/grub.cfg" "$ISO/boot/grub/grub.cfg"
+sed "s/@ID@/$id/" "$IMAGE/grub.cfg" >"$ISO/boot/grub/grub.cfg"
 cat >/work/early.cfg <<EOF
 search --no-floppy --set=root --file /vmsitter/id-$id
 set prefix=(\$root)/boot/grub
