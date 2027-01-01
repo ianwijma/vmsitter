@@ -10,9 +10,9 @@ This page is for the leader agent and for every thread it starts. It comes after
 
 | # | Thread | Needs | Status | Works when |
 |---|---|---|---|---|
-| 20 | Room next to Alpine | 3 | Open | `vms setup` uses the empty part of a disk that Alpine is on |
+| 20 | Room next to Alpine | 3 | Busy | `vms setup` uses the empty part of a disk that Alpine is on |
 | 21 | The stick | 3, 6 | Open | The ISO starts, and finds a key that you put on the stick |
-| 22 | The installer steps | 3 | Busy | You walk through the steps, and the right settings come out |
+| 22 | The installer steps | 3 | Merged | You walk through the steps, and the right settings come out |
 | 23 | Ubuntu Desktop | 12 | Open | The VM starts straight to the desktop |
 | 24 | Install the host | 12, 20, 21, 22 | Open | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
@@ -57,6 +57,7 @@ The agreements below come on top of section 4 in the build plan of the MVP.
 |---|---|
 | Name of the drive on the stick | `VMSITTER`, with `ssh-keys/`, `settings.toml` and `README.txt` |
 | Recipe of the ISO | `image/build.sh`, runs in Docker. Ends with one file in `dist/` |
+| The two signs of our ISO | The word `vmsitter.iso=1` on the kernel's start line, and the file `/etc/vmsitter-iso` in the start system. 21 puts both there, `src/install_host.rs` checks both. The installed host gets neither (24) |
 | Settings on the stick | The same file as `/etc/vmsitter/settings.toml`, plus `unattended` and `erase`. Those two are not copied to the host |
 | New settings | `tools` (a list of names), `host_disk_gb` (24, 32 or 64), `time_zone`, `host_address`, `vm_address`, `gateway`, `dns`. Empty addresses mean automatic |
 | Names of the tools | `t3-code`, `claude-code`, `codex`, `git`, `small-tools`, `chrome`, `tailscale`, `chromium`, `docker`, `vs-code`, `opencode`, `c-compiler` |
