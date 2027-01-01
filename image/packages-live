@@ -1,0 +1,56 @@
+# The system on the stick. It runs from memory and installs the host.
+alpine-base
+linux-lts
+linux-firmware-none
+mkinitfs
+
+# Names such as /dev/disk/by-id/ and by-partuuid/, as other Linux systems have them.
+eudev
+udev-init-scripts
+udev-init-scripts-openrc
+
+# Disks. Also for the rescue entry.
+blkid
+sfdisk
+partx
+wipefs
+e2fsprogs
+# e2label and resize2fs.
+e2fsprogs-extra
+dosfstools
+lvm2
+
+# For setup-disk.
+syslinux
+grub
+grub-bios
+grub-efi
+efibootmgr
+
+# Firmware of network cards. No Wi-Fi: a cable is needed.
+linux-firmware-3com
+linux-firmware-adaptec
+linux-firmware-aeonsemi
+linux-firmware-airoha
+linux-firmware-bnx2
+linux-firmware-bnx2x
+linux-firmware-cavium
+linux-firmware-cxgb3
+linux-firmware-cxgb4
+linux-firmware-dpaa2
+linux-firmware-e100
+linux-firmware-intel
+linux-firmware-liquidio
+linux-firmware-mediatek
+linux-firmware-mellanox
+linux-firmware-microchip
+linux-firmware-netronome
+linux-firmware-qed
+linux-firmware-qlogic
+linux-firmware-rtl_nic
+linux-firmware-slicoss
+linux-firmware-sxg
+linux-firmware-tehuti
+linux-firmware-tigon
+linux-firmware-vxge
+linux-firmware-other

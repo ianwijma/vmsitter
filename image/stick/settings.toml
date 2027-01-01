@@ -1,0 +1,28 @@
+# Answers for the installer, so that it needs no keyboard. All of it is optional.
+# Every line is off. To use one, remove the # in front of it.
+
+# Install without asking anything. Needs `disk`, and SSH keys.
+# unattended = true
+
+# The disk to install on, by its fixed name. `ls /dev/disk/by-id/` in the rescue
+# entry of the start menu shows the names.
+# disk = "/dev/disk/by-id/..."
+
+# Needed when that disk is not empty. EVERYTHING ON IT IS ERASED.
+# erase = true
+
+# host_name = "vmsitter"
+# vm_name = "vmsitter-vm"
+# host_disk_gb = 32          # 24, 32 or 64
+# time_zone = "Europe/Amsterdam"
+# tools = ["t3-code", "claude-code", "codex", "git", "small-tools", "chrome", "tailscale"]
+# memory_mb = 8192
+
+# Fixed addresses. Leave them off for automatic.
+# host_address = "192.168.1.10/24"
+# vm_address = "192.168.1.11/24"
+# gateway = "192.168.1.1"
+# dns = "192.168.1.1"
+
+# Public keys can go here, but files in ssh-keys/ are easier.
+# ssh_keys = ["ssh-ed25519 AAAA... you"]

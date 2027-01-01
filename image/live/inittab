@@ -1,0 +1,7 @@
+# The system on the stick. One screen, no logins, nothing on the network.
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+tty1::respawn:/usr/local/sbin/vmsitter-start
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown
