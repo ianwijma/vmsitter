@@ -58,7 +58,12 @@ pub fn answers() -> bool {
     // The VM could send without end: read no more than the greeting needs.
     run(
         "socat",
-        &["-t", "5", "-", &format!("VSOCK-CONNECT:{CID}:22,readbytes=64")],
+        &[
+            "-t",
+            "5",
+            "-",
+            &format!("VSOCK-CONNECT:{CID}:22,readbytes=64"),
+        ],
         Duration::from_secs(10),
     )
     .is_ok_and(|said| said.starts_with("SSH-"))

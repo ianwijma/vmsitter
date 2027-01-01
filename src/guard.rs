@@ -14,7 +14,7 @@ use anyhow::{Context, Result};
 
 use crate::control::{self, DISABLED, Qemu, STOPPED, VM};
 use crate::settings::Settings;
-use crate::{crashes, create, lock, ssh};
+use crate::{crashes, create, lock, snapshots, ssh};
 
 /// What `vms status` shows when the guard cannot help.
 const NOTE: &str = "/run/vmsitter/attention/guard";
@@ -69,6 +69,8 @@ struct Guard {
     repaired: Option<Instant>,
     /// Since when libvirt has not answered.
     libvirt_silent: Option<Instant>,
+    /// The lock was taken in the round before.
+    locked: bool,
 }
 
 pub fn run() {
@@ -80,6 +82,7 @@ pub fn run() {
         tried: None,
         repaired: None,
         libvirt_silent: None,
+        locked: false,
     };
     loop {
         // Also before the first round: after a restart of the machine libvirt may
@@ -99,11 +102,16 @@ pub fn forget_tries() {
 impl Guard {
     fn round(&mut self) -> Result<()> {
         // Setup, stop, restore and wipe hold the lock all the way. Not ours to
-        // touch, and silence counts from when they are done.
+        // touch, and silence counts from when they are done. Held for one round
+        // only is a short job, such as a thaw: that says nothing about the VM.
         if lock::try_lock()?.is_none() {
-            self.alive = Instant::now();
+            if self.locked {
+                self.alive = Instant::now();
+            }
+            self.locked = true;
             return Ok(());
         }
+        self.locked = false;
         let sight = look()?;
         if !matches!(sight, Sight::LibvirtSilent) {
             self.libvirt_silent = None;
@@ -204,6 +212,9 @@ impl Guard {
         if !may_try()? {
             return give_up();
         }
+        if !disk_ready()? {
+            return Ok(());
+        }
         // The first start after a restart of this machine is no crash.
         if Path::new(SEEN).exists() {
             self.save(&format!(
@@ -218,7 +229,6 @@ impl Guard {
     /// The VM has been silent for too long.
     fn reset(&mut self) -> Result<()> {
         let Some(_lock) = lock::try_lock()? else {
-            self.alive = Instant::now();
             return Ok(());
         };
         if !matches!(look()?, Sight::On(_)) || answers() {
@@ -244,6 +254,9 @@ impl Guard {
             return note(&format!(
                 "the VM is silent and cannot be stopped: {error:#}"
             ));
+        }
+        if !disk_ready()? {
+            return Ok(());
         }
         self.power_on()
     }
@@ -275,6 +288,20 @@ impl Guard {
         tries.push(uptime()?);
         let text: String = tries.iter().map(|time| format!("{time}\n")).collect();
         fs::write(TRIES, text).with_context(|| format!("cannot write {TRIES}"))
+    }
+}
+
+/// Finishes or undoes a restore that was cut off. Without that the VM must not
+/// start. The caller holds the lock.
+fn disk_ready() -> Result<bool> {
+    match snapshots::clean_up() {
+        Ok(()) => Ok(true),
+        Err(error) => {
+            note(&format!(
+                "the VM is not started, its disk is not ready: {error:#}"
+            ))?;
+            Ok(false)
+        }
     }
 }
 

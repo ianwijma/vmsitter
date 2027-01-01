@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::guard;
 use crate::lock::lock;
 use crate::run::run;
+use crate::{guard, snapshots};
 
 /// The name of the VM in libvirt.
 pub const VM: &str = "vmsitter";
@@ -35,6 +35,8 @@ const LONG: Duration = Duration::from_secs(30);
 
 pub fn start() -> Result<()> {
     let _lock = lock()?;
+    // A restore that was cut off leaves no disk to start from until this is done.
+    snapshots::clean_up()?;
     remove(STOPPED)?;
     // A person asks for it: the guard gets its three tries back.
     guard::forget_tries();
@@ -52,6 +54,7 @@ pub fn stop() -> Result<()> {
 
 pub fn restart() -> Result<()> {
     let _lock = lock()?;
+    snapshots::clean_up()?;
     // No `stopped` in between: when this is cut off, the guard should start the VM.
     remove(STOPPED)?;
     guard::forget_tries();
@@ -85,7 +88,8 @@ pub fn state() -> Result<String> {
     Ok(virsh(&["domstate", VM], SHORT)?.trim().to_owned())
 }
 
-fn power_on() -> Result<()> {
+/// The caller holds the lock.
+pub fn power_on() -> Result<()> {
     let process = qemu()?;
     if let Qemu::Stuck(pid) = process {
         bail!("{}", stuck(pid));
@@ -110,7 +114,8 @@ fn power_on() -> Result<()> {
 }
 
 /// Ends with the VM off: asks it to shut down, then switches it off.
-fn power_off() -> Result<()> {
+/// The caller holds the lock.
+pub fn power_off() -> Result<()> {
     // Nothing helps until the disk is back.
     if let Qemu::Stuck(pid) = qemu()? {
         bail!("{}", stuck(pid));
