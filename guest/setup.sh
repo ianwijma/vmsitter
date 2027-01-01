@@ -13,9 +13,16 @@ if ! systemctl is-active --quiet sshd-vsock.socket; then
 fi
 
 # The guest agent: the host can ask how things are.
+# It logs every command, and the stats send one every 5 seconds: keep those lines
+# out of the VM's log. Before the install, so it counts from the first start.
+mkdir -p /etc/systemd/system/qemu-guest-agent.service.d
+printf '[Service]\nLogLevelMax=notice\n' \
+    >/etc/systemd/system/qemu-guest-agent.service.d/vmsitter.conf
+systemctl daemon-reload
 apt-get -q -o DPkg::Lock::Timeout=600 update
 apt-get -q -o DPkg::Lock::Timeout=600 install -y qemu-guest-agent
-systemctl start qemu-guest-agent
+# Restart, so an agent that already runs takes the setting too.
+systemctl restart qemu-guest-agent
 
 # TRIM: deleted files give their space back to the host.
 systemctl enable --now fstrim.timer
