@@ -152,7 +152,7 @@ impl System {
         })
     }
 
-    fn describe(&self, name: &str) -> Disk {
+    pub fn describe(&self, name: &str) -> Disk {
         let sectors = self.number(name, "size").unwrap_or(0);
         let model = fs::read_to_string(self.sys.join(name).join("device/model"));
         Disk {
@@ -172,7 +172,7 @@ impl System {
     }
 
     /// Where this disk or partition is mounted, if it is.
-    fn mounted(&self, name: &str) -> Result<Option<String>> {
+    pub fn mounted(&self, name: &str) -> Result<Option<String>> {
         let number = fs::read_to_string(self.sys.join(name).join("dev"))
             .with_context(|| format!("cannot read the number of {name}"))?;
         Ok(self.mountinfo.lines().find_map(|line| {
@@ -188,7 +188,7 @@ impl System {
         }))
     }
 
-    fn is_swap(&self, name: &str) -> bool {
+    pub fn is_swap(&self, name: &str) -> bool {
         self.swaps
             .lines()
             .skip(1)
@@ -211,7 +211,7 @@ fn file_name(path: &Path) -> String {
 
 /// Whether the start and the end of the disk are all zeros. Every partition
 /// table, file system, LVM, RAID and swap signature is in one of the two.
-fn is_blank(disk: &Path, size: u64) -> Result<bool> {
+pub fn is_blank(disk: &Path, size: u64) -> Result<bool> {
     let mut file = match OpenOptions::new()
         .read(true)
         .custom_flags(EXCLUSIVE)

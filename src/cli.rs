@@ -5,8 +5,8 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 use crate::role::Role;
 use crate::{
-    check, control, crashes, inside, screen, service, setup, snapshots, ssh, stats, status, update,
-    wipe,
+    check, control, crashes, inside, installer, screen, service, setup, snapshots, ssh, stats,
+    status, update, wipe,
 };
 
 // `VMSITTER_VERSION=0.1.1 cargo build` names a build, to try `vms update` with.
@@ -31,6 +31,15 @@ enum Command {
         /// Do not ask anything
         #[arg(long)]
         yes: bool,
+    },
+    /// Install this machine from the stick, step by step
+    Install {
+        /// Walk through the steps and only print the result
+        #[arg(long = "try")]
+        only_try: bool,
+        /// Where the stick is mounted. Repeat for more drives with an ssh-keys folder
+        #[arg(long, value_name = "FOLDER", default_value = "/media/vmsitter")]
+        stick: Vec<std::path::PathBuf>,
     },
     /// Log in to the VM, over the direct line
     Ssh,
@@ -96,6 +105,7 @@ pub fn main() -> Result<()> {
     match command {
         Command::Check => check::check(),
         Command::Setup { yes } => setup::setup(yes),
+        Command::Install { only_try, stick } => installer::install(only_try, &stick),
         Command::Ssh => ssh::ssh(),
         Command::Status => status::status(),
         Command::Start => control::start(),
