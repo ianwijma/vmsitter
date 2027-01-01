@@ -55,9 +55,10 @@ pub fn in_vm(command: &str, limit: Duration) -> Result<String> {
 /// The connection alone says nothing: the VM's kernel and systemd accept it also
 /// when nothing runs any more. The greeting comes from `sshd` itself.
 pub fn answers() -> bool {
+    // The VM could send without end: read no more than the greeting needs.
     run(
         "socat",
-        &["-t", "5", "-", &format!("VSOCK-CONNECT:{CID}:22")],
+        &["-t", "5", "-", &format!("VSOCK-CONNECT:{CID}:22,readbytes=64")],
         Duration::from_secs(10),
     )
     .is_ok_and(|said| said.starts_with("SSH-"))
