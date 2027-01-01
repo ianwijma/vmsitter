@@ -67,8 +67,9 @@ pub fn setup(yes: bool) -> Result<()> {
     start_service()?;
     let psi = stall_stats()?;
     let made = create::make_vm(&settings);
-    // Also after an error: making the VM can ask for a restart.
-    if let Some(note) = psi {
+    // Also after an error. Not when a restart is asked for anyway.
+    let restarts = matches!(&made, Err(error) if error.is::<create::RestartNeeded>());
+    if let Some(note) = psi.filter(|_| !restarts) {
         println!("{note}");
     }
     made

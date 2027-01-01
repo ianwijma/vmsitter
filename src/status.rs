@@ -4,11 +4,13 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::Result;
+use serde_json::Value;
 
 use crate::control::{self, DISABLED, STOPPED, VM};
+use crate::stats::utc;
 
 const ATTENTION: &str = "/run/vmsitter/attention";
 const STATS: &str = "/run/vmsitter/stats.json";
@@ -99,11 +101,39 @@ fn attention() {
     }
 }
 
-/// As it is, for now: the stats thread decides what is in it.
+/// The newest values in two short lines. `vms stats` shows the rest.
 fn stats() {
-    match fs::read_to_string(STATS) {
-        Ok(text) => println!("Stats:     {}", text.trim()),
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => println!("Stats:     cannot read {STATS}: {error}"),
+    let text = match fs::read_to_string(STATS) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return,
+        Err(error) => return println!("Stats:     cannot read {STATS}: {error}"),
+    };
+    let Ok(stats) = serde_json::from_str::<Value>(&text) else {
+        return println!("Stats:     {STATS} is not valid");
+    };
+    let now = UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs());
+    let time = stats["time"].as_str().unwrap_or_default();
+    // Older than a few rounds: the job is not writing any more.
+    if *time < *utc(now.saturating_sub(30)) {
+        return println!("Stats:     nothing new since {time}. Does the service run?");
     }
+    // A missing value is a `-`, never zero.
+    let value = |name: &str| {
+        stats[name]
+            .as_f64()
+            .map_or_else(|| "-".to_string(), |number| number.to_string())
+    };
+    println!(
+        "Use:       CPU {} %, memory {} of {} MB",
+        value("cpu_percent"),
+        value("memory_used_mb"),
+        value("memory_total_mb"),
+    );
+    println!(
+        "Traffic:   disk read {} write {}, network in {} out {} (KiB/s). More: `vms stats`",
+        value("disk_read_kib_s"),
+        value("disk_write_kib_s"),
+        value("net_in_kib_s"),
+        value("net_out_kib_s"),
+    );
 }
