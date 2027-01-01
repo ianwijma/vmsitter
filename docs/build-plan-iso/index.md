@@ -90,7 +90,9 @@ The agreements below come on top of section 4 in the build plan of the MVP.
 - **Done when:** it starts in QEMU as a USB drive, on BIOS and UEFI, and shows a key that was added after the ISO was written.
 - **Watch out:**
   - Use `linux-lts` with the firmware for network and graphics cards only. All firmware together is very large.
-  - Look for `ssh-keys` on other USB partitions too, for Ventoy.
+  - The start system needs the links in `/dev/disk/by-id/`, because names such as `/dev/sda` can change between two starts (seen in 22).
+  - Keep the stick mounted while the installer runs. Otherwise it is offered as a disk to install on.
+  - Look for `ssh-keys` on other USB partitions too, for Ventoy. Only keys: `settings.toml` counts from our own stick alone.
   - The packages for the host are the lists in `setup.rs` and `create.rs`, plus `agetty`, CPU microcode, boot loaders and the firmware. Without firmware that was 244 MB.
 - **The owner tries it** on Windows or a Mac: does the drive show up?
 
@@ -148,6 +150,7 @@ The agreements below come on top of section 4 in the build plan of the MVP.
   - Check first: virtualization, memory, disk size, network cable, internet. Nothing is written before that.
   - Split the disk, install Alpine from the stick's own packages with `setup-disk -m sys` on a mounted folder, put in our program, the settings and the keys.
   - Install `linux-lts` and put `psi=1` in the start line right away, so the first `vms setup --yes` needs no restart. If it still ends with exit code 3 (restart needed): restart once and go on.
+  - **The right disk:** `unattended` with `erase = true` only accepts a fixed name from `/dev/disk/by-id/`. It refuses `/dev/sda` and the like, because those can point to another disk after a restart. Right before writing, check again that the disk is the chosen one (name, size, serial number) and not in use. Both get a test.
   - Empty the start and the end of partition 3, because setup refuses leftovers of an old system. Only after "Erase and install", and only on the chosen disk.
   - The host's network: automatic, or the fixed address from the settings.
   - SSH with keys only. The password is for the keyboard only. None chosen? Then root's password is locked.
