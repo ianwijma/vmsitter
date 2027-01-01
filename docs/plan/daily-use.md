@@ -108,7 +108,7 @@ Each crash gets a likely cause in plain words, for example "memory full, then di
 
 The code stops accidents, such as an old command from the history. It does not stop an agent on the host that really wants to wipe.
 
-With the ready-made Ubuntu that takes minutes. With your own ISO, its installer runs again.
+With Ubuntu Server (0.1) that takes a few minutes. With Ubuntu Desktop (0.2) 10 to 15 minutes, without a new download. With your own ISO, its installer runs again.
 
 ## 8. What can go wrong
 

@@ -93,7 +93,7 @@ First measurement (2027-01-01): Alpine 3.25 with libvirt in a 6 GB test VM, and 
 
 - **More memory in the machine costs the host a little:** about 2 MB per GB. Calculated from tests with 6 and 10 GB, so 128 GB costs about 270 MB.
 - **Not in this test:** our own tool and emergency login, a graphics card, real hardware, and 30 minutes at full load. Step 0 and the later steps measure those.
-- **Our ISO (0.3) needs its own measurement,** because the host system itself then lives in memory too.
+- **Our ISO (0.2) needs the same,** because it installs the same Alpine. A host that runs from memory would need its own measurement.
 
 ## 5. When the VM does not come back
 
@@ -113,6 +113,8 @@ Layout on a 1 TB disk:
 | Host | 32 GB | Linux, settings, stats, VM images |
 | Spare | 5% | Repairs, and room for growth of the snapshot administration |
 | VM and snapshots | 918 GB | One LVM thin pool |
+
+**With our ISO you choose what the host keeps:** 24, 32 or 64 GB. The VM then gets 926, 918 or 886 GB.
 
 - **Settings, stats and images live apart from the VM pool**, so a full VM cannot block them.
 - **Small blocks (64 KB), chosen at creation.** After a snapshot, the first write to a block copies the whole block. Large blocks make snapshots grow much faster. This cannot be changed later.
@@ -180,7 +182,7 @@ Three traps we found:
 | Agent pushes out the good snapshots | None, this is accepted. An agent inside the VM may replace both |
 | Agent breaks out of the VM | QEMU runs as an ordinary user with few rights. Security updates matter most here |
 | Fake update | Every release is signed. The tool refuses anything else |
-| Changed graphics card firmware (from 0.2) | Cannot be fully prevented. A full reset does not clean it |
+| Changed graphics card firmware (from 0.3) | Cannot be fully prevented. A full reset does not clean it |
 
 vmsitter protects the host from accidents first. It is not a prison for an attacker.
 

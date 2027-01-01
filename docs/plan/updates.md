@@ -8,8 +8,8 @@ Back to [the plan](../index.md).
 |---|---|---|---|
 | **The vmsitter tool** | You or an agent, one command | No | 0.1 |
 | **The helper in the VM** | Together with the tool | No | 0.1 |
-| **The host's Linux** (way A and B) | You, as on any Linux | Only if the machine restarts | 0.1 |
-| **The host system of our ISO** | One command, automatic later | Yes, a few minutes | 0.3 |
+| **The host's Linux**, also after our ISO | You, as on any Linux | Only if the machine restarts | 0.1 |
+| **A host that runs from memory** | One command, automatic later | Yes, a few minutes | Perhaps, see section 3 |
 | **Ubuntu in the VM** | The VM itself | Only if it restarts | Always |
 
 In the MVP, **you keep the host's Linux up to date**. QEMU and the kernel get security fixes too, so do not leave it for months. The status shows how long ago it was.
@@ -22,9 +22,11 @@ In the MVP, **you keep the host's Linux up to date**. QEMU and the kernel get se
 - **Two guards:** the old version watches the new one. If that guard is gone too, for example after a power failure, the start script goes back after three failed starts.
 - **While the tool restarts** nobody watches the VM for a few seconds. That is fine.
 
-## 3. Updating the ISO's host system (0.3, question 21)
+## 3. Perhaps later: a host that runs from memory
 
-The whole host is one file. The new file goes next to the old one:
+**Not decided.** Our ISO installs a normal Alpine, which you update as in section 1. [Issue 5](https://github.com/ianwijma/vmsitter/issues/5) looks at whether the idea below is worth it.
+
+The whole host is then one file. The new file goes next to the old one:
 
 | Disk part | Size | Holds |
 |---|---|---|
@@ -66,7 +68,7 @@ Only when the way back has proven itself on real machines. Then:
 | Not enough room | It says so beforehand. The previous version is only removed once the current one is good |
 | Clock is wrong | Fetching may fail. The signature check does not depend on the time |
 | New version works, but has a mistake | Go back by hand with one command |
-| Both versions are broken (ISO) | Rescue entry in the start menu: only network and SSH |
+| The host does not start any more | Start from the USB stick and choose the rescue entry |
 | Somebody offers an old version with a known leak | Older versions are refused, unless you ask for one |
 | QEMU is updated while the VM runs | The VM keeps using the old one until its next restart. The status says so |
 | Update while the VM is being reset or restored | Waits, or refuses with the reason |

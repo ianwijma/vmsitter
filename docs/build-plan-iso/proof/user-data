@@ -1,0 +1,39 @@
+#cloud-config
+# Answers for Ubuntu's own installer. Tested by hand on 2027-01-02, with Ubuntu
+# Desktop 26.04.1 and "autoinstall" on the start line. Thread 23 turns this into code.
+#
+# It is on a small DVD named "cidata", next to finish.sh, authorized_keys, a folder debs
+# with the packages that Ubuntu's ISO does not have, and a file "meta-data" with two
+# lines: "instance-id: vmsitter-1" and "local-hostname: otter-vm".
+autoinstall:
+  version: 1
+  interactive-sections: []
+  source:
+    id: ubuntu-desktop
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: Etc/UTC
+  identity:
+    hostname: otter-vm
+    username: agent
+    realname: Agent
+    # Required, but finish.sh locks it. Use the hash of a random password.
+    password: "<from: openssl passwd -6>"
+  storage:
+    layout:
+      name: direct
+  apt:
+    geoip: false
+    fallback: offline-install
+  codecs:
+    install: false
+  drivers:
+    install: false
+  late-commands:
+    - mkdir -p /tmp/seed
+    - mount -o ro /dev/disk/by-label/cidata /tmp/seed
+    - cp -r /tmp/seed/debs /target/var/tmp/debs
+    - cp /tmp/seed/finish.sh /tmp/seed/authorized_keys /target/var/tmp/
+    - curtin in-target -- sh /var/tmp/finish.sh
+  shutdown: poweroff

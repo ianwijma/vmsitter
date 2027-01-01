@@ -277,12 +277,14 @@ The leader does these on a fresh test machine, with what is on `develop`.
 
 ## 7. After the MVP
 
-No briefs yet. First see how the MVP does.
+**Next is the ISO, release 0.2.** It has its own page with briefs: [the build plan for the ISO](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/index.md), threads 20 to 28. Four of them can already start next to the MVP.
+
+The others have no briefs yet. First see how the MVP does.
 
 | # | Thread | Needs | Decide first |
 |---|---|---|---|
 | 15 | Emergency login, virtual watchdog, and restarting the whole machine | 7, 8 | Questions 20 and 27 |
 | 16 | Signed updates, before anyone else installs it | 6 and the owner (keys) | |
 | 17 | Ubuntu as host, and removing vmsitter again | 12 | |
-| 18 | Graphics cards (0.2) | 13 | |
-| 19 | Our own ISO (0.3) | 13 | Questions 21, 22 and 24 |
+| 18 | Graphics cards (0.3) | 28 | |
+| 19 | Our own ISO (0.2) | | Now threads 20 to 28, on [its own page](https://github.com/ianwijma/vmsitter/blob/develop/docs/build-plan-iso/index.md) |

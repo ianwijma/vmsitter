@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 382" width="640" height="382" role="img" aria-labelledby="title desc">
+  <title id="title">The login screen of the host</title>
+  <desc id="desc">Text in the console. The names and addresses of the host otter and the VM otter-vm, with the SSH command for each. The VM is running for 6 days. Bars for CPU, memory and disk. Two snapshots. Nothing needs attention. Below that: otter login.</desc>
+  <style>
+    text { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 15px; fill: #d8dcde; }
+    .soft { fill: #98a1a6; }
+    .white { fill: #ffffff; font-weight: 700; }
+    .blue { fill: #8fabf5; }
+    .ok { fill: #5ecb8b; }
+    .end { text-anchor: end; }
+    .screen { fill: #000000; stroke: #30383c; }
+    .bar { fill: #7f9ff3; }
+    .rest { fill: #2c3236; }
+  </style>
+  <rect class="screen" x=".5" y=".5" width="639" height="381" rx="10"/>
+  <text class="white" x="24" y="36">vmsitter 0.2.0</text><text class="soft end" x="616" y="36">Fri 8 Jan 14:32</text>
+
+  <text class="soft" x="24" y="76">HOST</text><text x="110" y="76">otter</text><text class="white" x="220" y="76">192.168.1.20</text><text class="blue" x="376" y="76">ssh root@192.168.1.20</text>
+  <text class="soft" x="24" y="100">VM</text><text x="110" y="100">otter-vm</text><text class="white" x="220" y="100">192.168.1.21</text><text class="blue" x="376" y="100">ssh agent@192.168.1.21</text>
+  <text class="soft" x="24" y="124">STATE</text><text class="ok" x="110" y="124">running, 6 days</text>
+
+  <text class="soft" x="24" y="164">CPU</text><rect class="rest" x="110" y="152" width="250" height="14"/><rect class="bar" x="110" y="152" width="85" height="14"/><text x="376" y="164">34%</text>
+  <text class="soft" x="24" y="188">MEMORY</text><rect class="rest" x="110" y="176" width="250" height="14"/><rect class="bar" x="110" y="176" width="163" height="14"/><text x="376" y="188">41 of 63 GB</text>
+  <text class="soft" x="24" y="212">DISK</text><rect class="rest" x="110" y="200" width="250" height="14"/><rect class="bar" x="110" y="200" width="85" height="14"/><text x="376" y="212">312 of 918 GB</text>
+
+  <text class="soft" x="24" y="252">UNDO</text><text x="110" y="252">snapshots of today 03:00 and yesterday 03:00</text>
+  <text class="soft" x="24" y="276">NOTES</text><text class="ok" x="110" y="276">nothing needs attention</text>
+
+  <text x="24" y="326">otter login: root</text>
+  <text x="24" y="350">Password:</text><rect x="114" y="337" width="9" height="16" fill="#d8dcde"/>
+</svg>

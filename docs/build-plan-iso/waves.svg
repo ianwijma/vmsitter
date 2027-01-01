@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 744" width="480" height="744" role="img" aria-labelledby="title desc">
+  <title id="title">The waves of the ISO</title>
+  <desc id="desc">Wave 1, next to the MVP: 20 room next to Alpine needs 3, 21 the stick needs 3 and 6, 22 the installer steps needs 3, 26 the login screen needs 5 and 9. Wave 2, after the MVP's full run: 23 Ubuntu Desktop needs 12, 24 install the host needs 12, 20, 21 and 22. Wave 3: 25 tools and note needs 23, 27 build and release needs 23 and 24. Wave 4: 28 real box needs all of them and you.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .needs { text-anchor: end; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .panel { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #56616a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .good { fill: #1f7a4d; }
+    .on-color { fill: #ffffff; }
+    .icon { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .panel { fill: #262d31; }
+      .line { stroke: #a0abb0; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+      .on-color { fill: #ffffff; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="743" rx="14"/>
+
+  <!-- Wave 1 -->
+  <rect class="panel" x="16" y="16" width="448" height="230" rx="14"/>
+  <text class="soft" x="36" y="44">Wave 1, next to the MVP</text><text class="soft needs" x="446" y="44">needs</text>
+  <circle class="dot" cx="54" cy="78" r="18"/><text class="number" x="54" y="84">20</text>
+  <text class="name" x="88" y="84">Room next to Alpine</text><text class="soft needs" x="446" y="84">3</text>
+  <circle class="dot" cx="54" cy="124" r="18"/><text class="number" x="54" y="130">21</text>
+  <text class="name" x="88" y="130">The stick</text><text class="soft needs" x="446" y="130">3, 6</text>
+  <circle class="dot" cx="54" cy="170" r="18"/><text class="number" x="54" y="176">22</text>
+  <text class="name" x="88" y="176">The installer steps</text><text class="soft needs" x="446" y="176">3</text>
+  <circle class="dot" cx="54" cy="216" r="18"/><text class="number" x="54" y="222">26</text>
+  <text class="name" x="88" y="222">The login screen</text><text class="soft needs" x="446" y="222">5, 9</text>
+
+  <path class="line" d="M240 254v20M232 267l8 8 8-8"/>
+
+  <!-- Wave 2 -->
+  <rect class="panel" x="16" y="284" width="448" height="138" rx="14"/>
+  <text class="soft" x="36" y="312">Wave 2, after the MVP's full run</text>
+  <circle class="dot" cx="54" cy="346" r="18"/><text class="number" x="54" y="352">23</text>
+  <text class="name" x="88" y="352">Ubuntu Desktop</text><text class="soft needs" x="446" y="352">12</text>
+  <circle class="dot" cx="54" cy="392" r="18"/><text class="number" x="54" y="398">24</text>
+  <text class="name" x="88" y="398">Install the host</text><text class="soft needs" x="446" y="398">12, 20, 21, 22</text>
+
+  <path class="line" d="M240 430v20M232 443l8 8 8-8"/>
+
+  <!-- Wave 3 -->
+  <rect class="panel" x="16" y="460" width="448" height="138" rx="14"/>
+  <text class="soft" x="36" y="488">Wave 3</text>
+  <circle class="dot" cx="54" cy="522" r="18"/><text class="number" x="54" y="528">25</text>
+  <text class="name" x="88" y="528">Tools and the note</text><text class="soft needs" x="446" y="528">23</text>
+  <circle class="dot" cx="54" cy="568" r="18"/><text class="number" x="54" y="574">27</text>
+  <text class="name" x="88" y="574">Build and release</text><text class="soft needs" x="446" y="574">23, 24</text>
+
+  <path class="line" d="M240 606v20M232 619l8 8 8-8"/>
+
+  <!-- Wave 4 -->
+  <rect class="good" x="16" y="636" width="448" height="92" rx="14"/>
+  <circle cx="54" cy="668" r="18" fill="#ffffff"/><text x="54" y="674" text-anchor="middle" style="font-weight:700;fill:#1f7a4d">28</text>
+  <text class="name on-color" x="88" y="674">Real box</text><text class="soft needs on-color" x="446" y="674">all, and you</text>
+  <path class="icon" d="M44 704l7 7 13-15"/>
+  <text class="on-color" x="88" y="710">28 works: that is release 0.2</text>
+</svg>

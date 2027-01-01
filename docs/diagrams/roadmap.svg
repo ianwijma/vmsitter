@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 518" width="480" height="518" role="img" aria-labelledby="title desc">
   <title id="title">The steps</title>
-  <desc id="desc">Step 0 is proof by hand. Step 1: one command gives you a VM. Step 2: the VM comes back by itself, useful to you from here. Step 3: look and undo. Step 4: the VM can ask its host. Step 5 is release 0.1, the MVP. Step 6 is graphics, 0.2. Step 7 is our ISO, 0.3.</desc>
+  <desc id="desc">Step 0 is proof by hand. Step 1: one command gives you a VM. Step 2: the VM comes back by itself, useful to you from here. Step 3: look and undo. Step 4: the VM can ask its host. Step 5 is release 0.1, the MVP. Step 6 is our ISO, 0.2. Step 7 is graphics, 0.3.</desc>
   <style>
     text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
     .name { font-weight: 700; }
@@ -45,10 +45,10 @@
   <rect class="tag" x="340" y="340" width="108" height="32" rx="16"/><text class="tag-text" x="394" y="362">0.1, MVP</text>
 
   <circle class="dot" cx="52" cy="414" r="18"/><text class="number" x="52" y="420">6</text>
-  <text class="name" x="88" y="420">Graphics cards</text>
+  <text class="name" x="88" y="420">Our ISO</text>
   <rect class="tag" x="340" y="398" width="108" height="32" rx="16"/><text class="tag-text" x="394" y="420">0.2</text>
 
   <circle class="dot" cx="52" cy="472" r="18"/><text class="number" x="52" y="478">7</text>
-  <text class="name" x="88" y="478">Our ISO</text>
+  <text class="name" x="88" y="478">Graphics cards</text>
   <rect class="tag" x="340" y="456" width="108" height="32" rx="16"/><text class="tag-text" x="394" y="478">0.3</text>
 </svg>

@@ -12,7 +12,7 @@ Back to [the plan](../index.md). This is our own side: what happens before anyon
 | `guest` | The script for the VM | Step 1 |
 | `tests` | Tests that start a real host with a VM in it | Step 1 |
 | `skill` | The explanation for agents | Step 1 |
-| `image` | The recipe for our ISO | Step 7 |
+| `image` | The recipe for our ISO | Step 6 |
 
 The repository is public. No names of private machines, addresses or keys in it.
 
@@ -39,7 +39,8 @@ A test machine in a VM, with its own VM inside.
 | Snapshot, restore, full reset | Yes | Yes |
 | Update from the previous version, and a broken update that goes back | | Yes |
 | Power off at a random moment during setup or update | | Yes |
-| On a real mini PC: graphics, hardware watchdog | | Yes, from 0.2 |
+| From the USB stick to a working host | | Yes, from 0.2 |
+| On a real mini PC: graphics, hardware watchdog | | Yes, from 0.3 |
 
 GitHub's free machines for public repositories can run VMs, but GitHub does not officially support it. If that stops, we run these tests on a machine of our own. **Never for changes from strangers**, because their code would then run on that machine.
 
@@ -51,9 +52,9 @@ GitHub's free machines for public repositories can run VMs, but GitHub does not 
 | Install script | 0.1 |
 | List of checksums, with our signature | 0.1 |
 | Short description: what is new, and does anything need attention? | 0.1 |
-| ISO and host system (the same file inside) | 0.3 |
+| The [ISO](iso.md) | 0.2 |
 
-GitHub allows files up to 2 GB, without a limit on downloads. Our ISO stays well below that, because Ubuntu is not in it.
+GitHub allows files up to 2 GB, without a limit on downloads. Our ISO is about 400 MB (estimate), because Ubuntu is not in it.
 
 **Version numbers:** 0.1, 0.2 and so on. Fixes get 0.1.1. From 1.0 we promise not to break existing settings and commands.
 
@@ -64,12 +65,13 @@ GitHub allows files up to 2 GB, without a limit on downloads. Our ISO stays well
 - The key in use can only be reached by the release step, and only after you approve it.
 - The first install has no tool yet that can check. That one relies on GitHub and the checksum.
 
-## 6. ISO (from 0.3, question 21)
+## 6. ISO (from 0.2)
 
-One recipe puts Alpine's own packages, QEMU and our tool into one file. That file is three things at once: the installed system, the update and the contents of the ISO.
+One recipe puts Alpine's own packages, QEMU and our tool into one ISO. It installs a normal Alpine from those packages. What it does on the machine: [The ISO](iso.md).
 
 - **That is not our own distro.** We choose packages and do not change them.
-- **Weekly check:** are there security fixes for the kernel, QEMU, libvirt or SSH? Only then do we make a new release, with the same tests.
+- **Ubuntu is not in it.** The machine downloads the official one from Ubuntu. We may not publish a changed Ubuntu under its name.
+- **Every week a new build** with the newest Alpine packages, the same tests, and a check for known security holes. Did nothing change? Then it stops there. Otherwise it is an extra file on the newest release, after your approval.
 - **Keep everything we built.** Alpine removes old packages, so an old release cannot always be built again.
 - **Alpine versions** are supported for about two years. Moving to the next one is a normal release.
 
