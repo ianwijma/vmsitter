@@ -1,0 +1,19 @@
+[package]
+name = "vmsitter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+# No crate with C code: the fixed (musl) build has no C compiler.
+[dependencies]
+anyhow = "1.0.106"
+clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+
+[profile.release]
+strip = true
+lto = true
+# A panic in any job of the service ends the whole program, so OpenRC restarts it.
+panic = "abort"

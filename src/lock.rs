@@ -1,0 +1,38 @@
+//! One thing at a time: everything that changes the VM takes this lock first.
+
+use std::fs::{self, File, TryLockError};
+
+use anyhow::{Context, Result};
+
+const FOLDER: &str = "/run/vmsitter";
+const PATH: &str = "/run/vmsitter/lock";
+
+/// Held until it is dropped.
+#[must_use]
+pub struct Lock {
+    _file: File,
+}
+
+/// Waits for the lock.
+///
+/// Take it once, in the function of the command or job. Taking it again while
+/// holding it hangs forever, also within one program.
+pub fn lock() -> Result<Lock> {
+    fs::create_dir_all(FOLDER).with_context(|| format!("cannot make {FOLDER}"))?;
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .open(PATH)
+        .with_context(|| format!("cannot open {PATH}"))?;
+    match file.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            eprintln!("vms: waiting for another change to the VM to finish");
+            file.lock().with_context(|| format!("cannot lock {PATH}"))?;
+        }
+        Err(TryLockError::Error(error)) => {
+            return Err(error).with_context(|| format!("cannot lock {PATH}"));
+        }
+    }
+    Ok(Lock { _file: file })
+}

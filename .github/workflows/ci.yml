@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+env:
+  # Pinned, so a new Rust release cannot turn CI red on its own.
+  RUST: 1.95.0
+  TARGET: x86_64-unknown-linux-musl
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component rustfmt,clippy --target "$TARGET"
+          rustup default "$RUST"
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --target "$TARGET" -- -D warnings
+      - name: Fixed build
+        run: cargo build --locked --release --target "$TARGET"
+      # The download loses the execute bit: `chmod +x vmsitter`.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vmsitter-x86_64-linux
+          path: target/x86_64-unknown-linux-musl/release/vmsitter
+          if-no-files-found: error
