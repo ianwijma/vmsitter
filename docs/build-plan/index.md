@@ -11,11 +11,11 @@ This page is for the leader agent and for every thread it starts. Background: [t
 | # | Thread | Needs | Status | Works when |
 |---|---|---|---|---|
 | 1 | Skeleton and CI | Nothing | Merged | `vms` shows the help on Alpine, CI is green |
-| 2 | Test machine | Nothing | Busy | One command gives an Alpine machine you can log in to |
+| 2 | Test machine | Nothing | Merged | One command gives an Alpine machine you can log in to |
 | 3 | Prepare the host | 1, 2 | Open | The VM's disk is ready and the service runs |
-| 4 | Ubuntu VM | 1, 2 | Open | `vms ssh` gets you into Ubuntu |
+| 4 | Ubuntu VM | 1, 2 | Busy | `vms ssh` gets you into Ubuntu |
 | 5 | Control the VM | 1, 2 | Open | Start, stop, restart, status and screen work |
-| 6 | Release and update | 1, 2 | Open | An old version updates to a new one, and back |
+| 6 | Release and update | 1, 2 | Busy | An old version updates to a new one, and back |
 | 7 | Break it by hand | 2 | Open | We know what still works with a stuck disk |
 | 8 | Comes back by itself | 3, 4, 5, 7 | Open | Kill the VM, and it returns with evidence |
 | 9 | Stats | 3, 4 | Open | You see now and the last hour |
