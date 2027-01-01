@@ -49,6 +49,7 @@ This page is for the leader agent and for every thread it starts. It comes after
 - Keep the SSH keys of the machine you work on away from every test. Use a throwaway key per test machine, no SSH agent, no `ssh -A`, and never mount `~/.ssh`. Do not log in to another real machine.
 - **Guard in the program (22 and 24):** `vmsitter install` refuses to write to a disk unless the machine was started from our ISO. The function that writes checks it, and there is a test for the refusal.
 - The ISO that we publish never has `unattended` or `erase` switched on (21 and 27).
+- **The temporary machine for the full test (24 and wave 2):** the leader asks for it when 24 gets close. It counts as a test machine only if it was made for this test, is empty, and has nothing else attached. Check its name and its disks before the installer starts. It is removed after the test.
 
 The agreements below come on top of section 4 in the build plan of the MVP.
 
