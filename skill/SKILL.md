@@ -118,7 +118,9 @@ All as root.
 - **Snapshots:** there are only **two**. A new one replaces the oldest, whoever made it: two snapshots made inside the VM push out both of the host's. The service also makes one by itself every day at 03:00 (host time), and right after the install if that is later than 03:00. A `wipe` deletes all snapshots and does not bring a new one until the next day (unless none was made yet that day). So look up numbers with `vms snapshots`. Numbers are not used again.
 - **`restore` and `delete` run at once**, without a question or a code.
 - **On a VM that hangs**, `restart`, `stop` and `restore` first wait up to 2 minutes for a shutdown that cannot happen, then switch it off.
-- **After `restore`, `restart`, `start` or `wipe`** the VM still has to boot: wait until `vms status` says `Healthy:   yes` and `echo true | vms ssh` works. After `wipe` the VM's SSH host key is new, so normal SSH warns about a changed key; remove the old one with `ssh-keygen -R <address>`.
+- **`wipe` keeps the past crashes** in `vms crashes`.
+- **Numbers that are `-`** are not known (the VM is off, booting or hung, or it is the first reading).
+- **After `restore`, `restart` or `start`** the VM still has to boot (`wipe` waits for it by itself): wait until `vms status` says `Healthy:   yes` and `echo true | vms ssh` works. After `wipe` the VM's SSH host key is new, so normal SSH warns about a changed key; remove the old one with `ssh-keygen -R <address>`.
 - **Update from another place:** `VMSITTER_DOWNLOAD=http://server/folder vms update`. It checks the checksum, switches, and goes back by itself when the new one is not healthy within 60 seconds. `vms rollback` goes back by hand; a second `rollback` goes forward again.
 
 ## When something goes wrong
@@ -134,7 +136,7 @@ These lines in the service log are normal: `waiting for another change to the VM
 |---|---|
 | VM off or dead | Wait. The guard starts it again by itself, usually within a minute, and saves evidence |
 | VM hangs (no agent, no SSH), also after a **kernel panic** | `vms status` still says `running`, with `Healthy: no`. The guard resets it after `silent_minutes` (10; at least 5 right after a start), and only then is there a crash in `vms crashes`. Sooner: `vms restart` (saves no evidence) |
-| You want to know why it crashed | `vms crashes <number>`: the reason line only says what the guard saw. Read the end of the console text for `panic`, `Out of memory` or errors |
+| You want to know why it crashed | `vms crashes <number>`: the reason line only says what the guard saw. Search the console text for `panic`, `Out of memory` or errors (`vms crashes <number> \| grep -iE 'panic\|out of memory'`). To see the screen picture, copy the file it names to your machine with `scp` |
 | `Attention: guard` after 3 tries in an hour | Find the cause in `vms crashes`, then `vms start`. If the VM itself is broken, a snapshot can fix it (ask) |
 | `Attention: pool` | The disk is filling up. Delete files in the VM, then run `fstrim -a` there. At 90% the oldest snapshot is deleted, at 95% the other one, then the VM is paused |
 | `Attention: snapshot` | The daily snapshot failed; the text says why |
