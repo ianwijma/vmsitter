@@ -12,13 +12,13 @@ This page is for the leader agent and for every thread it starts. Background: [t
 |---|---|---|---|---|
 | 1 | Skeleton and CI | Nothing | Merged | `vms` shows the help on Alpine, CI is green |
 | 2 | Test machine | Nothing | Merged | One command gives an Alpine machine you can log in to |
-| 3 | Prepare the host | 1, 2 | Busy | The VM's disk is ready and the service runs |
+| 3 | Prepare the host | 1, 2 | Merged | The VM's disk is ready and the service runs |
 | 4 | Ubuntu VM | 1, 2 | Merged | `vms ssh` gets you into Ubuntu |
 | 5 | Control the VM | 1, 2 | Merged | Start, stop, restart, status and screen work |
 | 6 | Release and update | 1, 2 | Merged | An old version updates to a new one, and back |
-| 7 | Break it by hand | 2 | Open | We know what still works with a stuck disk |
+| 7 | Break it by hand | 2 | Busy | We know what still works with a stuck disk |
 | 8 | Comes back by itself | 3, 4, 5, 7 | Open | Kill the VM, and it returns with evidence |
-| 9 | Stats | 3, 4 | Open | You see now and the last hour |
+| 9 | Stats | 3, 4 | Busy | You see now and the last hour |
 | 10 | Snapshots and wipe | 3, 4, 5 | Open | Break the VM, restore it, it works again |
 | 11 | `vms` inside the VM | 9, 10 | Open | An agent in the VM makes a snapshot |
 | 12 | Full run | 6, 8, 11 | Open | An agent installs everything with only the skill |
