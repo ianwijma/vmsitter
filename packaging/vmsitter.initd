@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# Goes to /etc/init.d/vmsitter on Alpine.
+
+name="vmsitter"
+description="Guards the VM"
+
+command="/usr/local/bin/vmsitter"
+command_args="service"
+
+# Restart it whenever it stops, and never give up.
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=0
+
+output_log="/var/log/vmsitter.log"
+error_log="/var/log/vmsitter.log"
+
+depend() {
+	# Only the order. The guard has to cope with libvirt being down.
+	after libvirtd
+}
