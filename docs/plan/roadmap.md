@@ -2,13 +2,13 @@
 
 Back to [the plan](../index.md).
 
-Each step ends with something that works and a test that proves it. We only go on once that test passes.
+**Steps 0 to 5 are the MVP.** The [build plan](../build-plan/index.md) splits them into threads that run at the same time. There we go for the happy path first. The "Done when" tests below are the full version, and come after the MVP.
 
 ![Steps 0 to 7: proof by hand, one command gives a VM, the VM comes back by itself, look and undo, the VM can ask its host, first release 0.1, graphics cards 0.2, our ISO 0.3.](../diagrams/roadmap.svg)
 
 ## Step 0: proof by hand
 
-No code. In a test VM: Alpine, libvirt and an Ubuntu VM, set up by hand.
+No code. It runs next to the building, as thread 7. In a test VM: Alpine, libvirt and a VM inside, set up by hand.
 
 | Test | Passes if |
 |---|---|
@@ -23,8 +23,7 @@ No code. In a test VM: Alpine, libvirt and an Ubuntu VM, set up by hand.
 
 ## Step 1: one command gives you a VM
 
-- First: design the CLI together (question 23), and confirm questions 17, 18 and 19.
-- Check, plan, go. On Alpine and Ubuntu.
+- Check, plan, go. On Alpine first, Ubuntu after the MVP.
 - Ready-made Ubuntu with your keys, and the VM script.
 - Status, start, stop, log in, screen.
 
@@ -32,10 +31,9 @@ No code. In a test VM: Alpine, libvirt and an Ubuntu VM, set up by hand.
 
 ## Step 2: the VM comes back by itself
 
-- First: confirm questions 20 and 27.
 - Restart after a shutdown, crash, freeze, or 10 minutes without an answer.
 - Evidence for every crash.
-- Emergency login in memory.
+- After the MVP: emergency login in memory, and restarting the whole machine (questions 20 and 27).
 
 **Done when:** we break the VM in ten different ways and it comes back every time, with the right likely cause.
 
@@ -43,7 +41,6 @@ No code. In a test VM: Alpine, libvirt and an Ubuntu VM, set up by hand.
 
 ## Step 3: look and undo
 
-- First: confirm question 26.
 - Stats with history and CSV.
 - Two snapshots, restore, full reset.
 - Snapshots make way when the disk fills up.
@@ -60,10 +57,10 @@ No code. In a test VM: Alpine, libvirt and an Ubuntu VM, set up by hand.
 
 ## Step 5: release 0.1, the MVP
 
-- Install script, signed releases, update with a way back.
-- First install on a real mini PC.
+- Install script, releases, update with a way back. Signatures follow before anyone else installs it.
+- First install on a real box, and one on a devbox in Proxmox.
 
-**Done when:** the mini PC runs real work for two weeks without you losing access to it.
+**The MVP is there** once it runs on the real box. **Done when:** that box does real work for two weeks without you losing access to it.
 
 ## Step 6: graphics, 0.2
 

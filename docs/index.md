@@ -28,6 +28,8 @@ How it works inside, and why Rust: [Architecture](plan/architecture.md).
 
 ## Order of work
 
+**Who builds what, and in which order:** [Build plan](build-plan/index.md).
+
 | Step | Result | Release |
 |---|---|---|
 | 0 | Proof by hand: a full VM does not lock up the host | |
@@ -50,5 +52,5 @@ Details and tests per step: [Roadmap](plan/roadmap.md).
 ## What is certain and what is not
 
 - **Decided** by the owner: [Decisions](decisions.md)
-- **Still a proposal:** [Open questions](open-questions.md). In the plans these carry their number, like (question 17).
+- **Still a proposal:** [Open questions](open-questions.md). In the plans these carry their number, like (question 20).
 - Sizes and times are estimates until step 0 has measured them. Only the host's memory has had a first test.

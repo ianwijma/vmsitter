@@ -12,6 +12,16 @@ Back to [the plan](../index.md).
 
 After A, B or C you end up with the same thing: the same tool, the same VM.
 
+**The MVP is for way A on an empty box.** B and C come later.
+
+**Way A also works inside a VM,** for example a devbox in Proxmox. The devbox is then the thin host, and the work VM runs inside it. Nothing is installed on Proxmox. The devbox needs:
+
+- CPU type `host`, otherwise it cannot run a VM itself.
+- A second, empty disk.
+- No MAC filter in Proxmox's firewall for its network card. Otherwise the VM inside [gets no network](https://forum.proxmox.com/threads/mac-filtering-causing-issues-inside-virtual-machines-nesting.93822/).
+
+We still have to measure how much speed that costs.
+
 **The promise differs**
 
 | | A and C | B |
@@ -26,8 +36,8 @@ After A, B or C you end up with the same thing: the same tool, the same VM.
 |---|---|---|
 | A 64-bit Intel or AMD PC | That is all we test | Setup stops |
 | Virtualization switched on in the BIOS | Otherwise there is no VM | Setup says what to look for |
-| At least 8 GB memory, 16 GB is better | The host keeps 1 to 4 GB | Setup warns or stops |
-| A free disk, partition or LVM space, at least 64 GB (question 18) | The VM lives there | Setup stops |
+| At least 8 GB memory, 16 GB is better | The host keeps 1 to 4 GB | Setup warns, and stops below 3 GB |
+| An empty disk, or an empty part of one, at least 64 GB | The VM lives there. It grows while it is used | Setup stops |
 | A network cable | Most Wi-Fi refuses a second machine behind one card | Setup stops |
 | One or more SSH keys | The only way to log in | Setup stops |
 | **A copy of your files elsewhere** | vmsitter makes no backups | |
@@ -53,10 +63,12 @@ Every step can run again without harm. If the power fails halfway, you start it 
 
 ## 4. Settings
 
-One file. Everything has a default, except the disk and the keys.
+One file. `vms setup` asks for what is missing. Everything has a default, except the disk and the keys.
 
 | Setting | Default |
 |---|---|
+| Name of the host | The name it already has, for example `otter` |
+| Name of the VM | The host's name with `-vm`, for example `otter-vm` |
 | Disk or free space for the VM | None. You have to choose |
 | SSH keys, more than one | None. At least one |
 | Size of the VM disk | All of the space you chose |

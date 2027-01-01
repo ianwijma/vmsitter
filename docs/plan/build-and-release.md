@@ -7,7 +7,8 @@ Back to [the plan](../index.md). This is our own side: what happens before anyon
 | Folder | Holds | From |
 |---|---|---|
 | `docs` | This plan, decisions, questions | Now |
-| `crates` | The tool, in Rust: host, CLI and helper | Step 1 |
+| `build-plan`, in `docs` | Who builds what, in which order | Now |
+| `src` | The tool, in Rust: host, CLI and helper | Step 1 |
 | `guest` | The script for the VM | Step 1 |
 | `tests` | Tests that start a real host with a VM in it | Step 1 |
 | `skill` | The explanation for agents | Step 1 |
@@ -25,6 +26,8 @@ The repository is public. No names of private machines, addresses or keys in it.
 - **We test the files we ship**, not a second build of them.
 
 ## 3. The real test
+
+**From after the MVP.** Until then CI only checks format, lint and build, another agent reviews each change, and everything is tried once by hand. See the [build plan](../build-plan/index.md).
 
 A test machine in a VM, with its own VM inside.
 

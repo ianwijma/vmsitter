@@ -17,22 +17,27 @@ Back to [the plan](../index.md).
 - You log in to the VM directly. If its network is broken, you go through the host.
 - You see the VM's screen from power-on, also through the host.
 
-## 2. What the CLI must be able to do
+## 2. The commands
 
-**These are needs, not commands.** We design the commands together first (question 23).
-
-| Need | In |
+| Command | Does |
 |---|---|
-| Check the machine, show the plan, set up | Step 1 |
-| See at a glance: is it running, is it healthy, what needs attention? | Step 1 |
-| Start, stop and restart the VM | Step 1 |
-| Get into the VM, see its screen, type on it | Step 1 |
-| See past crashes and the evidence for each | Step 2 |
-| Pause the automatic restart, for maintenance | Step 2 |
-| Stats: short, over time, and as CSV | Step 3 |
-| Snapshots: list, make, restore, delete | Step 3 |
-| Full reset, change the image or ISO | Step 3 |
-| Update, and go back | Step 5 |
+| `vms` | Shows the help |
+| `vms check` | What is missing on this machine |
+| `vms setup` | The whole install, once per machine. Shows the plan first |
+| `vms status` | Is it running, is it healthy, what needs attention? |
+| `vms ssh` | Log in to the VM, also if its network is broken |
+| `vms start`, `stop`, `restart` | The VM. After `stop` it stays off until `start` |
+| `vms screen` | A picture of the VM's screen |
+| `vms crashes [number]` | Past crashes, and the evidence for one |
+| `vms stats [--csv]` | Now and the last hour |
+| `vms snapshots` | The list |
+| `vms snapshot [reason]` | Make one |
+| `vms restore <number>`, `delete <number>` | One snapshot |
+| `vms disable`, `enable` | vmsitter leaves the VM alone until you enable it again. The VM keeps running |
+| `vms wipe` | Full reset, see section 7 |
+| `vms update`, `rollback` | New version, or back to the old one |
+
+**Inside the VM** only `vms snapshot` and `vms stats` work.
 
 **Rules for the output:** say what happened, say what you can do next, keep it short. Plain text for everyone.
 
@@ -48,7 +53,8 @@ Back to [the plan](../index.md).
 | One of the two still answers | Busy, or half broken | Warns only |
 | The VM answers the host, but not the network | The VM's network is broken | Warns only. A reset often does not help, and you can get in through the host |
 | Just started | Starting up | Waits 10 minutes before judging |
-| You paused it | Maintenance | Does nothing |
+| You used `vms stop` | You want it off | Leaves it off until `vms start` |
+| You used `vms disable` | You are working on it | Does nothing until `vms enable`. The status shows it |
 
 A VM without our script has no watchdog or guest agent. The host then only sees "running" or "gone", and says so.
 
@@ -83,7 +89,7 @@ Each crash gets a likely cause in plain words, for example "memory full, then di
 
 - **Two in total.** One is made every day. Your own count too.
 - A new one takes the place of the oldest.
-- An agent inside the VM can hold at most one of the two (question 26), so a good one always remains.
+- An agent inside the VM may replace both. So two requests in a row remove every older snapshot.
 - Each has a number that is never used again, a time and a short reason.
 - Restoring puts back the **whole** VM. Everything after it is gone.
 - When the disk gets full, snapshots disappear by themselves. The VM always goes first.
@@ -94,10 +100,13 @@ Each crash gets a likely cause in plain words, for example "memory full, then di
 
 ## 7. Full reset
 
-1. Only from the host, with an extra confirmation.
-2. The image is checked first. If it is damaged, nothing is wiped.
-3. The VM and its snapshots are wiped.
-4. The VM is set up again as on the first day, with your keys.
+1. `vms wipe`, only from the host. It shows what you would lose, and a code. Nothing has changed yet.
+2. `vms wipe --confirm <code>`, within 5 minutes.
+3. The image is checked first. If it is damaged, nothing is wiped.
+4. The VM and its snapshots are wiped.
+5. The VM is set up again as on the first day, with the same names and keys.
+
+The code stops accidents, such as an old command from the history. It does not stop an agent on the host that really wants to wipe.
 
 With the ready-made Ubuntu that takes minutes. With your own ISO, its installer runs again.
 

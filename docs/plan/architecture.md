@@ -62,6 +62,8 @@ Decided: libvirt first. It is the right choice for a fast MVP, with three protec
 
 A separate disk worker is needed because Linux cannot cancel a stuck write. Whoever does the write hangs, so that must not be the core.
 
+**The MVP is simpler than this.** Commands do their work directly, and the separate disk worker, the gate without rights and the emergency login come later. See the [build plan](../build-plan/index.md).
+
 ## 4. How the host stays reachable
 
 | VM uses up all... | Protection |
@@ -129,7 +131,7 @@ Layout on a 1 TB disk:
 
 Linux holds writes for 60 seconds when the pool is full, then gives errors that can damage the VM's files. A fast SSD fills the last 10% in about half a minute, so the core checks every 5 seconds.
 
-## 7. How the host and the VM talk (question 17)
+## 7. How the host and the VM talk
 
 | Way | Direction | Good | Less good |
 |---|---|---|---|
@@ -139,13 +141,17 @@ Linux holds writes for 60 seconds when the pool is full, then gives errors that 
 | Virtual watchdog | VM to host | Shows that the VM is really alive, even without the agent | Ubuntu switches it off by default |
 | Normal network | Both | Known | The VM could then reach the host. We do not want that |
 
-**Proposal:** the first two in step 1 and the watchdog in step 2. Our helper follows in step 4.
+**Decided:** the first three. The watchdog follows after the MVP. The normal network is not used for this.
+
+**The helper is the same `vms` program.** It knows where it is from the product name of the machine. The host gives the VM's virtual hardware the name `vmsitter VM`, and nobody inside the VM can change that. Only asking "am I in a VM?" would be wrong, because the host can be a VM too, such as a devbox in Proxmox.
 
 **What the helper may ask:** "make a snapshot" and "give me my stats". Nothing else. Messages have a fixed shape and a maximum size, and the VM can ask only a few times per hour.
 
-## 8. Network (question 19)
+## 8. Network
 
 - The VM gets its own address on your network, directly on the network card (macvtap).
+- So you see two machines on your network: the host and the VM. No port forwarding.
+- The host counts what goes in and out of the VM.
 - The host's network settings do not change, so setup cannot cut you off.
 - The VM and its own host cannot reach each other over the network. They use the direct line from section 7.
 - **Wired only in the MVP.** Most Wi-Fi networks refuse a second machine behind one card.
@@ -171,7 +177,7 @@ Three traps we found:
 | Agent logs in to the host | No host keys in the VM, no network path to its own host, login with keys only |
 | Agent reaches *another* host over the network | Keys only. Setting: only allow certain addresses |
 | Agent sends harmful messages to the host | The gate has no rights and knows two requests |
-| Agent pushes out the good snapshots | A request from inside the VM may hold at most one of the two places (question 26) |
+| Agent pushes out the good snapshots | None, this is accepted. An agent inside the VM may replace both |
 | Agent breaks out of the VM | QEMU runs as an ordinary user with few rights. Security updates matter most here |
 | Fake update | Every release is signed. The tool refuses anything else |
 | Changed graphics card firmware (from 0.2) | Cannot be fully prevented. A full reset does not clean it |

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 1164" width="480" height="1164" role="img" aria-labelledby="title desc">
+  <title id="title">The waves</title>
+  <desc id="desc">Wave 1: 1 skeleton and CI, 2 test machine. Wave 2: 3 prepare the host, 4 Ubuntu VM, 5 control the VM and 6 release and update need 1 and 2; 7 break it by hand needs 2. Wave 3: 8 comes back by itself needs 3, 4, 5 and 7; 9 stats needs 3 and 4; 10 snapshots and wipe needs 3, 4 and 5. Wave 4: 11 vms inside the VM needs 9 and 10. Wave 5: 12 full run needs 6, 8 and 11. Wave 6: 13 real box and 14 devbox in Proxmox need 12 and you.</desc>
+  <style>
+    text { font-family: Verdana, "DejaVu Sans", sans-serif; font-size: 18px; fill: #1d2327; }
+    .name { font-weight: 700; }
+    .soft { font-size: 16px; fill: #56616a; }
+    .needs { text-anchor: end; }
+    .page { fill: #ffffff; stroke: #dde1e0; }
+    .panel { fill: #eef1f2; stroke: #8a949b; stroke-width: 2; }
+    .line { fill: none; stroke: #56616a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { fill: #1c1e21; }
+    .number { font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .good { fill: #1f7a4d; }
+    .on-color { fill: #ffffff; }
+    .icon { fill: none; stroke: #ffffff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6eaea; }
+      .soft { fill: #a0abb0; }
+      .page { fill: #1b2023; stroke: #30383c; }
+      .panel { fill: #262d31; }
+      .line { stroke: #a0abb0; }
+      .dot { fill: #f5f5f5; }
+      .number { fill: #1c1e21; }
+      .on-color { fill: #ffffff; }
+    }
+  </style>
+  <rect class="page" x=".5" y=".5" width="479" height="1163" rx="14"/>
+
+  <!-- Wave 1 -->
+  <rect class="panel" x="16" y="16" width="448" height="138" rx="14"/>
+  <text class="soft" x="36" y="44">Wave 1</text><text class="soft needs" x="446" y="44">needs</text>
+  <circle class="dot" cx="54" cy="78" r="18"/><text class="number" x="54" y="84">1</text>
+  <text class="name" x="88" y="84">Skeleton and CI</text><text class="soft needs" x="446" y="84">nothing</text>
+  <circle class="dot" cx="54" cy="124" r="18"/><text class="number" x="54" y="130">2</text>
+  <text class="name" x="88" y="130">Test machine</text><text class="soft needs" x="446" y="130">nothing</text>
+
+  <path class="line" d="M240 162v20M232 175l8 8 8-8"/>
+
+  <!-- Wave 2 -->
+  <rect class="panel" x="16" y="192" width="448" height="276" rx="14"/>
+  <text class="soft" x="36" y="220">Wave 2</text>
+  <circle class="dot" cx="54" cy="254" r="18"/><text class="number" x="54" y="260">3</text>
+  <text class="name" x="88" y="260">Prepare the host</text><text class="soft needs" x="446" y="260">1, 2</text>
+  <circle class="dot" cx="54" cy="300" r="18"/><text class="number" x="54" y="306">4</text>
+  <text class="name" x="88" y="306">Ubuntu VM</text><text class="soft needs" x="446" y="306">1, 2</text>
+  <circle class="dot" cx="54" cy="346" r="18"/><text class="number" x="54" y="352">5</text>
+  <text class="name" x="88" y="352">Control the VM</text><text class="soft needs" x="446" y="352">1, 2</text>
+  <circle class="dot" cx="54" cy="392" r="18"/><text class="number" x="54" y="398">6</text>
+  <text class="name" x="88" y="398">Release and update</text><text class="soft needs" x="446" y="398">1, 2</text>
+  <circle class="dot" cx="54" cy="438" r="18"/><text class="number" x="54" y="444">7</text>
+  <text class="name" x="88" y="444">Break it by hand</text><text class="soft needs" x="446" y="444">2</text>
+
+  <path class="line" d="M240 476v20M232 489l8 8 8-8"/>
+
+  <!-- Wave 3 -->
+  <rect class="panel" x="16" y="506" width="448" height="184" rx="14"/>
+  <text class="soft" x="36" y="534">Wave 3</text>
+  <circle class="dot" cx="54" cy="568" r="18"/><text class="number" x="54" y="574">8</text>
+  <text class="name" x="88" y="574">Comes back by itself</text><text class="soft needs" x="446" y="574">3, 4, 5, 7</text>
+  <circle class="dot" cx="54" cy="614" r="18"/><text class="number" x="54" y="620">9</text>
+  <text class="name" x="88" y="620">Stats</text><text class="soft needs" x="446" y="620">3, 4</text>
+  <circle class="dot" cx="54" cy="660" r="18"/><text class="number" x="54" y="666">10</text>
+  <text class="name" x="88" y="666">Snapshots and wipe</text><text class="soft needs" x="446" y="666">3, 4, 5</text>
+
+  <path class="line" d="M240 698v20M232 711l8 8 8-8"/>
+
+  <!-- Waves 4 and 5 -->
+  <rect class="panel" x="16" y="728" width="448" height="76" rx="14"/>
+  <text class="soft" x="36" y="752">Wave 4</text>
+  <circle class="dot" cx="54" cy="778" r="18"/><text class="number" x="54" y="784">11</text>
+  <text class="name" x="88" y="784">vms inside the VM</text><text class="soft needs" x="446" y="784">9, 10</text>
+
+  <path class="line" d="M240 812v20M232 825l8 8 8-8"/>
+
+  <rect class="panel" x="16" y="842" width="448" height="76" rx="14"/>
+  <text class="soft" x="36" y="866">Wave 5</text>
+  <circle class="dot" cx="54" cy="892" r="18"/><text class="number" x="54" y="898">12</text>
+  <text class="name" x="88" y="898">Full run</text><text class="soft needs" x="446" y="898">6, 8, 11</text>
+
+  <path class="line" d="M240 926v20M232 939l8 8 8-8"/>
+
+  <!-- Wave 6 -->
+  <rect class="panel" x="16" y="956" width="448" height="138" rx="14"/>
+  <text class="soft" x="36" y="984">Wave 6</text>
+  <circle class="dot" cx="54" cy="1018" r="18"/><text class="number" x="54" y="1024">13</text>
+  <text class="name" x="88" y="1024">Real box</text><text class="soft needs" x="446" y="1024">12 and you</text>
+  <circle class="dot" cx="54" cy="1064" r="18"/><text class="number" x="54" y="1070">14</text>
+  <text class="name" x="88" y="1070">Devbox in Proxmox</text><text class="soft needs" x="446" y="1070">12 and you</text>
+
+  <rect class="good" x="16" y="1106" width="448" height="42" rx="14"/>
+  <path class="icon" d="M44 1127l7 7 13-15"/>
+  <text class="name on-color" x="88" y="1133">13 works: that is the MVP</text>
+</svg>

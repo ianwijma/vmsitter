@@ -51,3 +51,21 @@ Questions that are still open: [open-questions.md](open-questions.md).
 |---|---|---|
 | D32 | The project is called vmsitter, in lowercase. It was called Agent OS before. Only the name changed in the rows above. | All plans and the README |
 | D33 | On a machine of its own, the host keeps 1 GB of memory, or 2 GB if the machine has more than 64 GB. The VM gets the rest. | [architecture](plan/architecture.md), [install](plan/install.md) |
+
+## Build plan round (2027-01-01)
+
+| # | Decision | Written into |
+|---|---|---|
+| D34 | Happy path first, as fast as possible. Tests only where a mistake destroys data. Step 0 no longer comes before all code, it runs next to it. | [build plan](build-plan/index.md), [roadmap](plan/roadmap.md) |
+| D35 | A leader agent runs the build and starts the threads. Each thread merges itself once CI is green and the review finds nothing major. GPT Sol reviews, or Sonnet if Sol is not available. | [build plan](build-plan/index.md) |
+| D36 | Short commands without groups. Without anything behind it, the command shows the help. This is the design round from D15 and question 23. | [daily use](plan/daily-use.md), [build plan](build-plan/index.md) |
+| D37 | You type `vms`, on the host and inside the VM. The project stays vmsitter. `vms` knows where it is from a label that the host puts in the VM's virtual hardware. | [architecture](plan/architecture.md) |
+| D38 | `vms disable` makes vmsitter leave the VM alone, until `vms enable`. It does not switch itself on again. | [daily use](plan/daily-use.md) |
+| D39 | `vms wipe` changes nothing and gives a code. Only `vms wipe --confirm <code>` wipes. | [daily use](plan/daily-use.md) |
+| D40 | Host and VM talk over the direct line (vsock), plus QEMU's guest agent. Answers question 17 and completes D27. | [architecture](plan/architecture.md) |
+| D41 | The MVP is for an empty box. The VM's disk grows while it is used, up to everything except the 32 GB and the spare from D24. Answers question 18. | [install](plan/install.md) |
+| D42 | The host and the VM each have their own address on the network (macvtap). They do not have to reach each other. The host counts the VM's network traffic. Answers question 19. | [architecture](plan/architecture.md) |
+| D43 | An agent inside the VM may replace both snapshots. Answers question 26. | [daily use](plan/daily-use.md) |
+| D44 | You choose the names during setup. By default the host keeps its name and the VM gets the same name with `-vm`: `otter` and `otter-vm`. | [install](plan/install.md) |
+| D45 | vmsitter also runs on a host that is a VM itself, such as a devbox in Proxmox. Nothing is installed on Proxmox. | [install](plan/install.md) |
+| D46 | The MVP is done when it runs on a real box. Adds to D31. | [build plan](build-plan/index.md), [roadmap](plan/roadmap.md) |
