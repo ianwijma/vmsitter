@@ -80,7 +80,8 @@ pub fn state() -> Result<String> {
     Ok(virsh(&["domstate", VM], SHORT)?.trim().to_owned())
 }
 
-fn power_on() -> Result<()> {
+/// The caller holds the lock.
+pub fn power_on() -> Result<()> {
     match state()?.as_str() {
         "running" => println!("The VM already runs."),
         "paused" => {
@@ -97,7 +98,8 @@ fn power_on() -> Result<()> {
 }
 
 /// Ends with the VM off: asks it to shut down, then switches it off.
-fn power_off() -> Result<()> {
+/// The caller holds the lock.
+pub fn power_off() -> Result<()> {
     let state = state();
     match state.as_deref() {
         Ok("shut off") => return Ok(()),
