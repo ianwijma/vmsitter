@@ -1,12 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
-  <title id="title">AgentOS logo: a shield with a machine's face</title>
-  <rect width="512" height="512" rx="112" fill="#0f172a"/>
-  <!-- Shield: safe and secure -->
-  <path d="M256 64 416 120V252C416 348 350 416 256 452 162 416 96 348 96 252V120Z" fill="#2dd4bf" stroke="#2dd4bf" stroke-width="16" stroke-linejoin="round"/>
-  <!-- Two rack units that form a face: the agent and its machine -->
-  <rect x="152" y="160" width="208" height="96" rx="24" fill="#0f172a"/>
-  <circle cx="212" cy="208" r="20" fill="#f8fafc"/>
-  <circle cx="300" cy="208" r="20" fill="#f8fafc"/>
-  <rect x="176" y="276" width="160" height="64" rx="24" fill="#0f172a"/>
-  <rect x="216" y="300" width="80" height="16" rx="8" fill="#f8fafc"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">vmsitter logo: a big host watching over a small sleeping VM</title>
+  <style>
+    .host { fill: #1c1e21; }
+    @media (prefers-color-scheme: dark) { .host { fill: #f5f5f5; } }
+  </style>
+  <!-- Cut the eyes and the gap around the VM out of the host, so it works on any background -->
+  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <rect width="64" height="64" fill="#fff"/>
+    <path d="M18 18v5M34 18v5" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <rect x="25" y="29" width="36" height="32" rx="9" fill="#000"/>
+  </mask>
+  <!-- The host: big, awake -->
+  <rect class="host" x="5" y="5" width="46" height="46" rx="10" mask="url(#cut)"/>
+  <!-- The VM: small, asleep -->
+  <rect x="29" y="33" width="28" height="26" rx="6" fill="#4f7be8"/>
+  <path d="M34 45q3 4 6 0M46 45q3 4 6 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
 </svg>
