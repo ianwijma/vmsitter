@@ -38,6 +38,9 @@ const SILENT_MINUTES: u64 = 10;
 /// the settings say: booting can be slow, for example after a stuck disk.
 const BOOT: Duration = Duration::from_secs(5 * 60);
 
+/// A change to the VM that takes this long, such as setup or a restore.
+const LONG_JOB: Duration = Duration::from_secs(60);
+
 const SHORT: Duration = Duration::from_secs(10);
 const RESET: Duration = Duration::from_secs(30);
 const START: Duration = Duration::from_secs(60);
@@ -69,8 +72,8 @@ struct Guard {
     repaired: Option<Instant>,
     /// Since when libvirt has not answered.
     libvirt_silent: Option<Instant>,
-    /// The lock was taken in the round before.
-    locked: bool,
+    /// Since when the lock has been taken, in every round.
+    locked: Option<Instant>,
 }
 
 pub fn run() {
@@ -82,7 +85,7 @@ pub fn run() {
         tried: None,
         repaired: None,
         libvirt_silent: None,
-        locked: false,
+        locked: None,
     };
     loop {
         // Also before the first round: after a restart of the machine libvirt may
@@ -102,16 +105,15 @@ pub fn forget_tries() {
 impl Guard {
     fn round(&mut self) -> Result<()> {
         // Setup, stop, restore and wipe hold the lock all the way. Not ours to
-        // touch, and silence counts from when they are done. Held for one round
-        // only is a short job, such as a thaw: that says nothing about the VM.
+        // touch, and silence counts from when they are done. A lock held shorter
+        // is a small job, such as a thaw that hangs: that says nothing about the VM.
         if lock::try_lock()?.is_none() {
-            if self.locked {
+            if self.locked.get_or_insert_with(Instant::now).elapsed() >= LONG_JOB {
                 self.alive = Instant::now();
             }
-            self.locked = true;
             return Ok(());
         }
-        self.locked = false;
+        self.locked = None;
         let sight = look()?;
         if !matches!(sight, Sight::LibvirtSilent) {
             self.libvirt_silent = None;
