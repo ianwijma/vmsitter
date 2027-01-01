@@ -29,6 +29,8 @@ mod disk;
 mod gate;
 mod guard;
 mod inside;
+mod install_host;
+mod installer;
 #[allow(dead_code)] // for later threads
 mod lock;
 mod role;
