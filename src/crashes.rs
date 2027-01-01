@@ -3,8 +3,9 @@
 //! One folder per crash. The console, the screen and the stats come from inside the
 //! VM: untrusted, so their size is limited and they are cleaned before printing.
 
+use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write as _};
 use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -117,45 +118,56 @@ fn numbers() -> Result<Vec<u64>> {
 }
 
 pub fn crashes(number: Option<u64>) -> Result<()> {
-    let Some(number) = number else {
-        let numbers = numbers()?;
-        if numbers.is_empty() {
-            println!("No crashes saved.");
-            return Ok(());
-        }
-        for number in numbers {
-            let reason = read(number, "reason.txt").unwrap_or_else(|| "no reason saved".into());
-            println!("{number:>4}  {}", clean(&reason).trim());
-        }
-        println!("\n`vms crashes <number>` shows the evidence.");
-        return Ok(());
+    let text = match number {
+        Some(number) => evidence(number)?,
+        None => list()?,
     };
+    // Not `println!`: it panics when the reader stops early, as with `| head`.
+    match io::stdout().write_all(text.as_bytes()) {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error.into()),
+        _ => Ok(()),
+    }
+}
 
+fn list() -> Result<String> {
+    let numbers = numbers()?;
+    if numbers.is_empty() {
+        return Ok("No crashes saved.\n".into());
+    }
+    let mut text = String::new();
+    for number in numbers {
+        let reason = read(number, "reason.txt").unwrap_or_else(|| "no reason saved".into());
+        writeln!(text, "{number:>4}  {}", clean(&reason).trim())?;
+    }
+    text.push_str("\n`vms crashes <number>` shows the evidence.\n");
+    Ok(text)
+}
+
+fn evidence(number: u64) -> Result<String> {
     let folder = folder(number);
     if !folder.is_dir() {
         bail!("there is no crash {number}");
     }
+    let mut text = String::new();
     for (title, file) in [
         ("Reason", "reason.txt"),
         ("Stats, the last ones before it", "stats.json"),
         ("Last console messages", "console.txt"),
     ] {
-        println!("== {title} ==");
-        match read(number, file) {
-            Some(text) => println!("{}\n", clean(&text).trim_end()),
-            None => println!("none\n"),
-        }
+        let found = read(number, file);
+        let found = found.map_or_else(|| "none".into(), |found| clean(&found));
+        writeln!(text, "== {title} ==\n{}\n", found.trim_end())?;
     }
-    println!("== Screen ==");
     let picture = ["screen.png", "screen.ppm"]
         .map(|name| folder.join(name))
         .into_iter()
         .find(|path| path.exists());
-    match picture {
-        Some(path) => println!("{}", path.display()),
-        None => println!("none, there was no picture to take"),
-    }
-    Ok(())
+    let picture = picture.map_or_else(
+        || "none, there was no picture to take".into(),
+        |path| path.display().to_string(),
+    );
+    writeln!(text, "== Screen ==\n{picture}")?;
+    Ok(text)
 }
 
 fn read(number: u64, file: &str) -> Option<String> {

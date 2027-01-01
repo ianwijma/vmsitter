@@ -34,6 +34,9 @@ const BETWEEN_TRIES: Duration = Duration::from_secs(60);
 const BETWEEN_REPAIRS: Duration = Duration::from_secs(5 * 60);
 /// Minutes, when the settings do not say.
 const SILENT_MINUTES: u64 = 10;
+/// A VM that was just started or reset gets at least this long to answer, whatever
+/// the settings say: booting can be slow, for example after a stuck disk.
+const BOOT: Duration = Duration::from_secs(5 * 60);
 
 const SHORT: Duration = Duration::from_secs(10);
 const RESET: Duration = Duration::from_secs(30);
@@ -57,6 +60,8 @@ enum Sight {
 struct Guard {
     /// When the VM last answered or was started, as far as we know.
     alive: Instant,
+    /// Started or reset, and not answered since.
+    booting: bool,
     process: Option<u32>,
     /// `stats.json` from when the VM last answered.
     stats: Option<String>,
@@ -69,6 +74,7 @@ struct Guard {
 pub fn run() {
     let mut guard = Guard {
         alive: Instant::now(),
+        booting: false,
         process: None,
         stats: None,
         tried: None,
@@ -124,19 +130,35 @@ impl Guard {
                 // A new process means it was just started.
                 if process != self.process {
                     self.process = process;
-                    self.alive = Instant::now();
+                    self.started();
                 }
                 fs::write(SEEN, "").with_context(|| format!("cannot write {SEEN}"))?;
                 if answers() {
                     self.alive = Instant::now();
+                    self.booting = false;
                     self.stats = fs::read_to_string(STATS).ok();
                     clear()?;
-                } else if self.alive.elapsed() >= silent_limit() {
+                } else if self.alive.elapsed() >= self.limit() {
                     self.reset()?;
                 }
             }
         }
         Ok(())
+    }
+
+    /// The VM was just started or reset.
+    fn started(&mut self) {
+        self.alive = Instant::now();
+        self.booting = true;
+    }
+
+    /// How long it may be silent now.
+    fn limit(&self) -> Duration {
+        if self.booting {
+            silent_limit().max(BOOT)
+        } else {
+            silent_limit()
+        }
     }
 
     fn repair(&mut self) -> Result<()> {
@@ -206,13 +228,13 @@ impl Guard {
         if !may_try()? {
             return give_up();
         }
-        let minutes = silent_limit().as_secs() / 60;
+        let minutes = self.limit().as_secs() / 60;
         // First: a reset that hangs also blocks the picture of the screen.
         self.save(&format!(
-            "The guest agent and SSH were both silent for {minutes} minutes"
+            "The guest agent and SSH were both silent for {minutes} min"
         ));
         self.count_try()?;
-        self.alive = Instant::now();
+        self.started();
         eprintln!("guard: the VM is silent. Resetting it...");
         match control::virsh(&["reset", VM], RESET) {
             Ok(_) => return Ok(()),
@@ -228,7 +250,7 @@ impl Guard {
 
     /// The one place that starts the VM. The caller holds the lock and saw it off.
     fn power_on(&mut self) -> Result<()> {
-        self.alive = Instant::now();
+        self.started();
         match control::virsh(&["start", VM], START) {
             Ok(_) => {
                 fs::write(SEEN, "").with_context(|| format!("cannot write {SEEN}"))?;
@@ -337,7 +359,8 @@ fn may_try() -> Result<bool> {
 
 fn give_up() -> Result<()> {
     note(&format!(
-        "gave up after {MOST_TRIES} tries in an hour. See `vms crashes`, `vms start` tries again"
+        "gave up after {MOST_TRIES} tries in an hour. See `vms crashes`. \
+         `vms start` tries now, otherwise it tries again when the oldest try is an hour old"
     ))
 }
 

@@ -43,6 +43,9 @@ pub fn make_vm(settings: &Settings) -> Result<()> {
         .any(|name| name.trim() == "vmsitter")
     {
         println!("The VM is already there. Its disk is left alone.");
+        // It is only made once its disk is written. A run cut off right after that
+        // can leave the marker, and the guard leaves the VM alone while it is there.
+        let _ = fs::remove_file(CREATING);
     } else {
         create(settings)?;
     }

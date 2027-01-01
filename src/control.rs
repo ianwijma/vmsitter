@@ -111,6 +111,10 @@ fn power_on() -> Result<()> {
 
 /// Ends with the VM off: asks it to shut down, then switches it off.
 fn power_off() -> Result<()> {
+    // Nothing helps until the disk is back.
+    if let Qemu::Stuck(pid) = qemu()? {
+        bail!("{}", stuck(pid));
+    }
     let state = state();
     match state.as_deref() {
         Ok("shut off") if gone() => return Ok(()),
@@ -284,8 +288,11 @@ pub fn repair_libvirt() -> Result<()> {
         wait(OFF_WAIT, || !is_libvirtd(pid));
     }
     let restart = run("rc-service", &["libvirtd", "restart"], LONG);
-    // The answer counts, not what the restart said.
-    if let Err(error) = virsh(&["list", "--name"], SHORT) {
+    // The answer counts, not what the restart said. The new one needs a moment.
+    let answers = || virsh(&["list", "--name"], SHORT);
+    if !wait(SHORT, || answers().is_ok())
+        && let Err(error) = answers()
+    {
         restart.context("cannot restart libvirtd")?;
         return Err(error).context("libvirt still does not answer");
     }
