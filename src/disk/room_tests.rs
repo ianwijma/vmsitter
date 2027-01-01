@@ -73,6 +73,7 @@ fn write_gpt(disk: &Path, parts: &[Part], last: u64) {
     header[..8].copy_from_slice(b"EFI PART");
     header[12] = 92;
     header[24] = 1;
+    header[32..40].copy_from_slice(&(DISK / 512 - 1).to_le_bytes());
     header[40..48].copy_from_slice(&2048u64.to_le_bytes());
     header[48..56].copy_from_slice(&last.to_le_bytes());
     header[72] = 2;
@@ -362,6 +363,16 @@ fn room_is_only_used_when_it_is_safe() {
     let mut fake = machine("other-disk", Kind::Mbr, &ALPINE);
     fake.system.mountinfo = String::new();
     assert!(refusal(&fake, "sda").contains("has partitions"));
+
+    // A disk that grew after its GPT was made.
+    let fake = machine("grown", Kind::Gpt, &ALPINE);
+    let file = File::options()
+        .write(true)
+        .open(fake.system.dev.join("sda"));
+    file.unwrap().set_len(2 * DISK).unwrap();
+    let sectors = format!("{}\n", 2 * DISK / 512);
+    fs::write(fake.system.sys.join("sda/size"), sectors).unwrap();
+    assert!(refusal(&fake, "sda").contains("--relocate"));
 
     // A hybrid MBR, and a damaged GPT.
     let fake = machine("hybrid", Kind::Gpt, &ALPINE);

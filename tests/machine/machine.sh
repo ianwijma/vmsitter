@@ -410,7 +410,7 @@ up() {
     esac
     check_host
     [ -z "$practice" ] || check_nested
-    [ "$table" != gpt ] || [ -f "$OVMF_CODE" ] && [ -f "$OVMF_VARS" ] ||
+    [ "$table" != gpt ] || { [ -f "$OVMF_CODE" ] && [ -f "$OVMF_VARS" ]; } ||
         die "no UEFI firmware ($OVMF_CODE). Install the 'ovmf' package."
     mkdir -p "$CACHE/downloads" "$CACHE/base" "$DIR"
 

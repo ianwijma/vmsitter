@@ -49,6 +49,9 @@ pub struct Table {
     disk_id: Vec<u8>,
     /// The first sector a partition may use, and the one after the last.
     pub usable: (u64, u64),
+    /// GPT: its second copy is not at the end of the disk, as after the disk grew.
+    /// `sfdisk` would move it, and the usable part with it, on the next write.
+    pub backup_astray: bool,
     /// How many partitions the table has room for.
     pub slots: u32,
     pub entries: Vec<Entry>,
@@ -195,6 +198,7 @@ fn mbr(first: Vec<u8>, sector: u64, sectors: u64) -> Result<Table> {
         first_sector: first,
         disk_id: Vec::new(),
         usable: (1, sectors),
+        backup_astray: false,
         slots: 4,
         entries,
     })
@@ -252,6 +256,8 @@ fn gpt(file: &mut File, first: Vec<u8>, sector: u64, sectors: u64) -> Result<Tab
         first_sector: first,
         disk_id: header[56..72].to_vec(),
         usable: (from, last + 1),
+        // Where the header says its copy is.
+        backup_astray: number64(&header, 32) != sectors - 1,
         slots,
         entries,
     })

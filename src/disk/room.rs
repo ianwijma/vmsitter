@@ -359,6 +359,15 @@ impl System {
             bail!("{path} is a Windows dynamic disk. Setup does not touch it");
         }
         self.kernel_agrees(name, &table)?;
+        // Before the size is counted: writing would move the end of the table.
+        if table.backup_astray {
+            bail!(
+                "the partition table of {path} does not reach the end of the disk, which has \
+                 grown or was copied from a smaller one. Move its end first, which leaves the \
+                 partitions as they are: `sfdisk --no-reread --no-tell-kernel --relocate \
+                 gpt-bak-std {path}`"
+            );
+        }
 
         let align = ALIGN / table.sector;
         let end_of_last = table
@@ -385,13 +394,6 @@ impl System {
             let disk = self.number(name, "size")? * 512;
             if table.kind == Kind::Mbr && disk > limit * table.sector {
                 why += ". An MBR cannot reach further than 2 TB";
-            }
-            // 2 MiB is what a GPT keeps at the end for itself, and alignment.
-            if table.kind == Kind::Gpt && disk > table.usable.1 * table.sector + 2 * ALIGN {
-                why += &format!(
-                    ". The partition table ends before the disk does: `sfdisk --relocate \
-                     gpt-bak-std {path}` moves its end"
-                );
             }
             for part in self.partitions(name)? {
                 let part_path = self.dev.join(&part).to_string_lossy().into_owned();
