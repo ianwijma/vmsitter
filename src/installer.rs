@@ -16,7 +16,7 @@ use anyhow::{Context, Result, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 use crate::disk::{self, Disk, System};
-use crate::install_host::install_host;
+use crate::install_host::{check_from_iso, install_host};
 use crate::run::run;
 use crate::settings::Settings;
 
@@ -104,6 +104,10 @@ struct Answers {
 }
 
 pub fn install(only_try: bool, folders: &[PathBuf]) -> Result<()> {
+    // `install_host` checks this again. Here it saves someone six steps for nothing.
+    if !only_try {
+        check_from_iso()?;
+    }
     let stick = read_stick(folders)?;
     let targets = targets(only_try)?;
     let answers = if stick.settings.unattended {

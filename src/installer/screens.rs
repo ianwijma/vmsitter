@@ -573,7 +573,8 @@ fn body(screen: &mut Screen, step: Step, cursor: &Cursor, answers: &Answers, tar
                 let on = number == answers.disk;
                 let mark = if on { "(o)" } else { "( )" };
                 screen.choice(on, mark, on, &describe(&target.disk));
-                screen.text(SOFT, &format!("     {}", target.holds));
+                // Not dimmed: it helps to pick the right one.
+                screen.text(PLAIN, &format!("     {}", target.holds));
             }
         }
         Step::Space => {
