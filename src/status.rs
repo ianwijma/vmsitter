@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::control::{self, DISABLED, STOPPED, VM};
 use crate::stats::utc;
+use crate::{create, progress};
 
 const ATTENTION: &str = "/run/vmsitter/attention";
 const STATS: &str = "/run/vmsitter/stats.json";
@@ -18,6 +19,14 @@ const STATS: &str = "/run/vmsitter/stats.json";
 const SHORT: Duration = Duration::from_secs(10);
 
 pub fn status() -> Result<()> {
+    let setup = progress::read();
+    if let Some(step) = &setup {
+        println!("Setup:     {step}");
+    }
+    let unfinished = Path::new(create::CREATING).exists();
+    if unfinished && setup.is_none() {
+        println!("Setup:     not finished. Run `vms setup`");
+    }
     match control::state() {
         Ok(state) => {
             println!("VM:        {state}");
@@ -27,6 +36,8 @@ pub fn status() -> Result<()> {
                 _ => {}
             }
         }
+        // Its definition only comes once Ubuntu is installed.
+        Err(_) if unfinished || setup.is_some() => println!("VM:        not made yet"),
         Err(error) => println!("VM:        unknown, no answer from libvirt: {error:#}"),
     }
 

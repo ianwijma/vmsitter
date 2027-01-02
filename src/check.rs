@@ -6,7 +6,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
+use crate::desktop;
 use crate::disk::{self, System};
+use crate::run::run;
 use crate::settings::Settings;
 
 pub enum Level {
@@ -67,7 +69,42 @@ pub fn is_root() -> bool {
 
 /// The checks of the machine itself, which settings cannot change.
 pub fn machine() -> Result<Vec<Item>> {
-    Ok(vec![virtualization()?, memory()?, network()?])
+    Ok(vec![virtualization()?, memory()?, network()?, room()?])
+}
+
+/// The host keeps the ISO of Ubuntu Desktop, also for a wipe.
+fn room() -> Result<Item> {
+    let needed = desktop::room_needed_kib();
+    if needed == 0 {
+        return Ok(item(Level::Fine, "the ISO of Ubuntu Desktop is here"));
+    }
+    // `/var/lib/vmsitter` may not be there yet.
+    let df = run(
+        "df",
+        &["-Pk", "/var/lib"],
+        std::time::Duration::from_secs(30),
+    )?;
+    let free: u64 = df
+        .lines()
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(3)?.parse().ok())
+        .context("cannot read how much room /var/lib has")?;
+    let gb = |kib: u64| kib as f64 / (1024.0 * 1024.0);
+    Ok(if free < needed {
+        item(
+            Level::Stop,
+            format!(
+                "{:.1} GB free on this machine, and the ISO of Ubuntu Desktop needs {:.1} GB",
+                gb(free),
+                gb(needed)
+            ),
+        )
+    } else {
+        item(
+            Level::Fine,
+            format!("{:.1} GB free for the ISO of Ubuntu Desktop", gb(free)),
+        )
+    })
 }
 
 fn virtualization() -> Result<Item> {

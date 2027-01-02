@@ -171,7 +171,7 @@ fn plan(settings: &mut Settings, yes: bool) -> Result<(Target, String)> {
     } else {
         println!("  Machine:  {host_name} (renamed from {current})");
     }
-    println!("  VM:       {vm_name}, Ubuntu");
+    println!("  VM:       {vm_name}, Ubuntu Desktop");
     match &target {
         Target::There(disk) => {
             println!("  Disk:     the VM's disk on {disk} is already there and is kept");
@@ -287,7 +287,7 @@ fn is_key(key: &str) -> bool {
         && words.next().is_some()
 }
 
-fn is_name(name: &str) -> bool {
+pub fn is_name(name: &str) -> bool {
     (1..=63).contains(&name.len())
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         && !name.starts_with('-')

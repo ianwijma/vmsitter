@@ -6,6 +6,12 @@
 #   tests/machine/machine.sh up --one-disk mbr|gpt
 #                                             one disk of 120 GB, Alpine on 32 GB of it and the
 #                                             rest free. gpt starts with UEFI (package "ovmf")
+#   tests/machine/machine.sh up ... --memory GB
+#                                             more memory than the usual 4 GB, and up to 8 CPUs.
+#                                             For a VM with Ubuntu Desktop in it
+#   tests/machine/machine.sh save NAME        shut the machine down and keep a copy of its disks
+#   tests/machine/machine.sh up --saved NAME [--memory GB]
+#                                             start from such a copy
 #   tests/machine/machine.sh ssh [command]    log in as root, or run one command
 #   tests/machine/machine.sh copy FILE... DIR copy files or folders into the machine
 #   tests/machine/machine.sh down             stop it and delete its disks
@@ -52,6 +58,8 @@ OVMF_VARS=${VMSITTER_TEST_OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}
 
 HTTP_PID=
 BUILDING=
+MEMORY=4096
+CPUS=4
 
 say() { printf '%s\n' "$*" >&2; }
 die() { say "error: $*"; exit 1; }
@@ -126,8 +134,8 @@ start() {
     vm_port=$(free_port $((ssh_port + 1)))
     echo "$ssh_port $vm_port" >"$dir/ports"
     cpus=$(nproc)
-    [ "$cpus" -le 4 ] || cpus=4
-    qemu-system-x86_64 -enable-kvm -cpu host -smp "$cpus" -m 4096 \
+    [ "$cpus" -le "$CPUS" ] || cpus=$CPUS
+    qemu-system-x86_64 -enable-kvm -cpu host -smp "$cpus" -m "$MEMORY" \
         -drive "file=$dir/system.raw,if=virtio,format=raw,discard=unmap" \
         "${more[@]}" \
         -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$ssh_port-:22,hostfwd=tcp:127.0.0.1:$vm_port-10.0.2.16:22" \
@@ -397,17 +405,34 @@ EOF
 
 up() {
     local practice='' table='' kind='' from=$BASE pid ssh_port vm_port
-    case "${1:-}" in
-    '') ;;
-    --practice) practice=yes kind=practice ;;
-    --one-disk)
-        table=${2:-}
-        [ "$table" = mbr ] || [ "$table" = gpt ] || die "use: up --one-disk mbr|gpt"
-        kind=one-disk-$table
-        from=$BASE-$table
-        ;;
-    *) die "unknown option '$1'" ;;
-    esac
+    local saved=''
+    while [ $# -gt 0 ]; do
+        case "$1" in
+        --practice) practice=yes kind=practice ;;
+        --one-disk)
+            table=${2:-}
+            [ "$table" = mbr ] || [ "$table" = gpt ] || die "use: up --one-disk mbr|gpt"
+            kind=one-disk-$table
+            from=$BASE-$table
+            shift
+            ;;
+        --memory)
+            [[ ${2:-} =~ ^[0-9]+$ ]] || die "use: up --memory GB"
+            MEMORY=$(($2 * 1024)) CPUS=8
+            shift
+            ;;
+        --saved)
+            [[ ${2:-} =~ ^[A-Za-z0-9._-]+$ ]] || die "use: up --saved NAME"
+            saved=$CACHE/base/saved-$2
+            [ -f "$saved/complete" ] || die "there is no saved machine '$2'"
+            kind=saved-$2
+            shift
+            ;;
+        *) die "unknown option '$1'" ;;
+        esac
+        shift
+    done
+    [ -z "$saved" ] || [ -z "$practice$table" ] || die "--saved cannot be used with --practice or --one-disk"
     check_host
     [ -z "$practice" ] || check_nested
     [ "$table" != gpt ] || { [ -f "$OVMF_CODE" ] && [ -f "$OVMF_VARS" ]; } ||
@@ -422,7 +447,9 @@ up() {
         exec 9>"$CACHE/lock"
         flock -w 2400 9 || die "another 'up' is still making the saved copy."
         [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C vmsitter-test -f "$KEY"
-        if [ -n "$table" ]; then
+        if [ -n "$saved" ]; then
+            from=$saved
+        elif [ -n "$table" ]; then
             [ -f "$from/complete" ] || build_base "$from" "$table"
         else
             [ -f "$BASE/complete" ] || build_base "$BASE"
@@ -455,6 +482,17 @@ must_run() { running "$DIR" >/dev/null || die "the machine is not running. Run '
 
 case "${1:-}" in
 up) shift; up "$@" ;;
+save)
+    [[ ${2:-} =~ ^[A-Za-z0-9._-]+$ ]] || die "use: $0 save NAME"
+    must_run
+    power_off "$DIR"
+    saved=$CACHE/base/saved-$2
+    rm -rf "$saved"
+    mkdir -p "$saved"
+    copy_disks "$DIR" "$saved"
+    touch "$saved/complete"
+    say "Saved. Start from it with: $0 up --saved $2"
+    ;;
 ssh) shift; must_run; remote "$DIR" "$@" ;;
 copy)
     shift
