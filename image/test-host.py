@@ -80,6 +80,8 @@ class Try:
         self.folder = WORK / name
         self.folder.mkdir(parents=True)
         self.pictures = RUN / name
+        # Of an earlier run with the same $VMSITTER_RUN.
+        shutil_rmtree(self.pictures)
         (self.pictures / "all").mkdir(parents=True)
         self.number = 0
         self.started = time.time()
