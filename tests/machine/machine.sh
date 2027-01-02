@@ -72,6 +72,12 @@ need() {
 }
 
 check_host() {
+    # Machines only start on the computer that is kept for tests. Elsewhere, the
+    # owner of that computer names it in VMSITTER_TEST_HOST.
+    local name
+    name=$(uname -n)
+    [ "$name" = vmsitter-iso-test ] || [ "${VMSITTER_TEST_HOST:-}" = "$name" ] ||
+        die "$name is not the computer for test machines. If it is one, set VMSITTER_TEST_HOST=$name."
     need qemu-system-x86_64 ssh scp ssh-keygen wget python3 sha256sum tar truncate flock timeout
     [ -e /dev/kvm ] || die "/dev/kvm is missing. Turn on virtualization (VT-x or AMD-V) in the firmware, and load the kvm module."
     [ -r /dev/kvm ] && [ -w /dev/kvm ] || die "no access to /dev/kvm. Add your user to the 'kvm' group and log in again."

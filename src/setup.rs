@@ -54,6 +54,9 @@ pub fn setup(yes: bool) -> Result<()> {
         bail!("this machine is not ready. Nothing was changed");
     }
 
+    // A power cut while the pool was made: our own is cleared, and made again.
+    disk::clear_half_made(Settings::load()?.disk.as_deref())?;
+
     // The questions come before the lock, which others wait for.
     let old = Settings::load()?;
     let mut settings = Settings::load()?;

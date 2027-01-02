@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# On a host from the stick: runs `vms setup --yes` until it has worked once.
+
+name="vmsitter-first"
+description="Sets up vmsitter at the first start"
+
+command="/usr/local/sbin/vmsitter-first"
+command_background="yes"
+pidfile="/run/vmsitter-first.pid"
+output_log="/var/log/vmsitter-first.log"
+error_log="/var/log/vmsitter-first.log"
+
+depend() {
+	after networking sshd
+}

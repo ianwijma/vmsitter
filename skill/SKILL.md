@@ -83,6 +83,15 @@ reboot
 
 Take the installer stick out. In the settings file, set `disk = "/dev/sda3"`. Setup saves it under a name that stays (`/dev/disk/by-partuuid/...`).
 
+## A host from the vmsitter stick
+
+The stick installs Alpine and vmsitter by itself; a person runs it, never you. Such a host differs in this:
+
+- Settings, `vms` and your key are there already: skip [Install](#install).
+- The first start runs `vms setup --yes` until it has worked once (30 to 60 minutes). `vms status` shows the step, or under `Attention: first-setup` what stops it. The log is `/var/log/vmsitter-setup.log`.
+- Do not start setup yourself while that runs.
+- SSH takes keys only.
+
 ## Settings file
 
 `/etc/vmsitter/settings.toml` on the host. For an install without questions, `disk` and `ssh_keys` are required, the rest is optional.

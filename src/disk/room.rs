@@ -16,7 +16,7 @@ use crate::run::{run, run_with_input};
 /// The table of a disk as it was before we added a partition.
 const BEFORE: &str = "/var/lib/vmsitter/partitions-before.txt";
 /// A fixed name: it stays when the disks get other names at the next start.
-const BY_UUID: &str = "/dev/disk/by-partuuid/";
+pub(super) const BY_UUID: &str = "/dev/disk/by-partuuid/";
 /// Partitions start and end on a whole MiB.
 const ALIGN: u64 = 1024 * 1024;
 const MBR_LVM: &str = "8e";
@@ -272,7 +272,11 @@ impl System {
     }
 
     /// The fixed name of the partition `name`, if its table tells it.
-    fn fixed_name(&self, name: &str) -> Option<String> {
+    pub(super) fn fixed_name(&self, name: &str) -> Option<String> {
+        // Only a partition has one.
+        if !self.sys.join(name).join("partition").exists() {
+            return None;
+        }
         let table = self.table(&self.disk_of(name).ok()?).ok()?;
         let start = self.number(name, "start").ok()? * 512;
         let entry = table
@@ -284,7 +288,7 @@ impl System {
 
     /// The kernel's name of the partition with this UUID. Read from the tables, as
     /// the links in `/dev/disk` can be old or missing.
-    fn find_partition(&self, uuid: &str) -> Result<String> {
+    pub(super) fn find_partition(&self, uuid: &str) -> Result<String> {
         let mut found = Vec::new();
         for disk in self.whole_disks()? {
             let Ok(table) = self.table(&disk) else {

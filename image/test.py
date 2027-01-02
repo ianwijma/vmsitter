@@ -6,12 +6,15 @@
 Needs /dev/kvm, qemu-system-x86_64, OVMF, docker, ssh-keygen, and the saved one-disk
 machines of tests/machine/machine.sh (`up --one-disk mbr` and `gpt`, once).
 
+Only one test machine runs at a time, of at most 6 GB, and it does not start when
+less than 1.5 GB of memory would stay free.
+
 Everything is under ~/.cache/vmsitter-iso (or $VMSITTER_ISO_CACHE): test/ is made
 again each time, pictures/ has the screens. Disk commands only run inside the test
 machines. Docker only handles the files on the stick's own drive, with mtools.
 """
 
-import concurrent.futures
+import fcntl
 import hashlib
 import os
 import shutil
@@ -43,23 +46,88 @@ def by_id(disk):
     return f"/dev/disk/by-id/ata-{disk[0].replace(' ', '_')}_{disk[1]}"
 
 
+# One test machine at a time on a computer, of at most 6 GB, and never one that would
+# leave less than 1.5 GB free. In MiB.
+MOST = 6144
+SPARE = 1536
+# The temporary machine that is kept for these tests.
+TEST_HOST = "vmsitter-iso-test"
+MACHINE_LOCK = Path.home() / ".cache/vmsitter-test-machine.lock"
+
+
+def check_test_host():
+    """Test machines only start on the computer that is kept for them. Anywhere else,
+    such as on GitHub's machines, $VMSITTER_TEST_HOST has to name that computer."""
+    name = socket.gethostname()
+    if name != TEST_HOST and os.environ.get("VMSITTER_TEST_HOST") != name:
+        raise RuntimeError(
+            f"{name} is not the computer for test machines ({TEST_HOST}). Nothing was started. "
+            "Is this really a computer for them? Then set VMSITTER_TEST_HOST to its name"
+        )
+
+
+def available():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) // 1024
+    raise RuntimeError("cannot read how much memory is free")
+
+
+def reserve(memory, lock=MACHINE_LOCK, free=None):
+    """The lock of the one test machine, as an open file. QEMU gets it too, so it is
+    held for as long as the machine runs, also when this script is gone."""
+    if memory > MOST:
+        raise RuntimeError(f"a test machine gets at most {MOST} MiB, not {memory}")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    held = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("another test machine runs on this computer. One at a time") from None
+        free = available() if free is None else free
+        if free - memory < SPARE:
+            raise RuntimeError(
+                f"{free} MiB of memory is free: a machine of {memory} MiB would leave less than {SPARE}"
+            )
+    except BaseException:
+        os.close(held)
+        raise
+    return held
+
+
 class Machine:
-    def __init__(self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None):
+    def __init__(
+        self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None,
+        memory=4096, cpus=2, ssh_port=None, extra=(),
+    ):
+        """Without a `stick` the machine starts from its first disk. With `ssh_port`,
+        that port of this computer reaches the machine's SSH."""
         self.name, self.firmware = name, firmware
         self.folder = TEST / name
-        self.folder.mkdir(parents=True)
+        self.folder.mkdir(parents=True, exist_ok=True)
         self.serial = self.folder / "serial.log"
         monitor = self.folder / "monitor.sock"
+        monitor.unlink(missing_ok=True)
+        nic = "user,model=virtio-net-pci"
+        # A cable and an address, but nothing outside.
+        if network == "restrict":
+            nic += ",restrict=on"
+        if ssh_port:
+            nic += f",hostfwd=tcp:127.0.0.1:{ssh_port}-:22"
         command = [
             "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-machine", "q35",
-            "-smp", "2", "-m", "4096", "-display", "none", "-vga", "std",
+            "-smp", str(min(cpus, os.cpu_count() or 1)), "-m", str(memory), "-display", "none", "-vga", "std",
             "-device", "qemu-xhci,addr=0x5",
-            "-drive", f"if=none,id=stick,format=raw,file={stick}",
-            "-device", "usb-storage,drive=stick,removable=on,bootindex=1",
             "-monitor", f"unix:{monitor},server=on,wait=off",
             "-serial", f"file:{self.serial}",
-            "-nic", "user,model=virtio-net-pci" if network else "none",
+            "-nic", nic if network else "none",
         ]
+        if stick:
+            command += [
+                "-drive", f"if=none,id=stick,format=raw,file={stick}",
+                "-device", "usb-storage,drive=stick,removable=on,bootindex=1",
+            ]
         for number, (disk, path) in enumerate(disks):
             command += [
                 "-drive", f"if=none,id=d{number},format=raw,file={path}",
@@ -73,14 +141,19 @@ class Machine:
                 "-device", "nvme,drive=n0,serial=ACMENVME,addr=0x4",
             ]
         if firmware == "uefi":
-            shutil.copy(OVMF / "OVMF_VARS_4M.fd", self.folder / "vars.fd")
+            # Kept between two starts of one try, as a real machine keeps its settings.
+            if not (self.folder / "vars.fd").exists():
+                shutil.copy(OVMF / "OVMF_VARS_4M.fd", self.folder / "vars.fd")
             command += [
                 "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF / 'OVMF_CODE_4M.fd'}",
                 "-drive", f"if=pflash,format=raw,file={self.folder / 'vars.fd'}",
             ]
         if kernel:
             command += ["-kernel", str(kernel[0]), "-initrd", str(kernel[1]), "-append", kernel[2]]
-        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+        command += extra
+        check_test_host()
+        self.lock = reserve(memory)
+        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, pass_fds=[self.lock])
         self.monitor = socket.socket(socket.AF_UNIX)
         for _ in range(100):
             try:
@@ -179,6 +252,9 @@ class Machine:
     def close(self):
         self.process.kill()
         self.process.wait()
+        if self.lock is not None:
+            os.close(self.lock)
+            self.lock = None
 
 
 def fingerprint(path):
@@ -306,7 +382,8 @@ def prepare(iso):
     )
     (stick / "broken.pub").write_text("ssh-ed25519 AAAAC3Nza-cut-off broken\n")
     (stick / "unattended.toml").write_text(
-        f'unattended = true\ndisk = "{by_id(SPINNER)}"\nerase = true\nhost_name = "otter"\n'
+        # No `erase`, and that disk is not empty: refused. test-host.py installs.
+        f'unattended = true\ndisk = "{by_id(SPINNER)}"\nhost_name = "otter"\n'
     )
     (stick / "prepare.sh").write_text(PREPARE)
     (stick / "check.sh").write_text(CHECK)
@@ -386,10 +463,7 @@ def walk(firmware):
             machine.key("ret")
             machine.settle(2)
             machine.picture(step)
-        machine.key("right", "ret")
-        machine.wait_serial("installer: ended with 1", 60)
-        machine.settle(4)
-        machine.picture("8-end")
+        # "Erase and install" is left alone here. test-host.py presses it.
         unchanged(name, disks, before)
     finally:
         machine.close()
@@ -548,6 +622,10 @@ TRIES = {
 
 def main():
     names = sys.argv[1:] or list(TRIES)
+    # The names become folders that are deleted.
+    if unknown := [name for name in names if name not in TRIES]:
+        sys.exit(f"no try {', '.join(unknown)}. There are: {', '.join(TRIES)}")
+    check_test_host()
     version = next(
         line.split('"')[1]
         for line in (ROOT / "Cargo.toml").read_text().splitlines()
@@ -564,17 +642,14 @@ def main():
         shutil.rmtree(TEST / name, ignore_errors=True)
 
     failed = []
-    # Each machine takes 4 GB.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        running = {pool.submit(TRIES[name][0], TRIES[name][1]): name for name in names}
-        for done in concurrent.futures.as_completed(running):
-            name = running[done]
-            try:
-                done.result()
-                print(f"ok    {name}", flush=True)
-            except Exception as error:
-                failed.append(name)
-                print(f"FAIL  {name}: {error}", flush=True)
+    # One machine at a time: see `reserve`.
+    for name in names:
+        try:
+            TRIES[name][0](TRIES[name][1])
+            print(f"ok    {name}", flush=True)
+        except Exception as error:
+            failed.append(name)
+            print(f"FAIL  {name}: {error}", flush=True)
     print(f"Pictures: {PICTURES}")
     sys.exit(1 if failed else 0)
 

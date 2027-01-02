@@ -309,28 +309,44 @@ fn is_blank(disk: &str) -> Result<bool> {
 }
 
 /// The key from the host to the VM. Returns the public half.
+///
+/// A power cut can leave half a key. Such a one is made again: this only runs before
+/// a VM is made, so no VM has it yet.
 fn make_key() -> Result<String> {
-    if !Path::new(ssh::KEY).exists() {
-        fs::create_dir_all("/etc/vmsitter").context("cannot make /etc/vmsitter")?;
-        run(
-            "ssh-keygen",
-            &[
-                "-q",
-                "-t",
-                "ed25519",
-                "-N",
-                "",
-                "-C",
-                "vmsitter",
-                "-f",
-                ssh::KEY,
-            ],
-            SHORT,
-        )?;
+    make_key_at(Path::new(ssh::KEY))
+}
+
+fn make_key_at(key: &Path) -> Result<String> {
+    let file = key.to_string_lossy();
+    let public = || run("ssh-keygen", &["-y", "-P", "", "-f", &file], SHORT);
+    if let Ok(found) = public() {
+        return Ok(found.trim().to_string());
     }
-    Ok(run("ssh-keygen", &["-y", "-f", ssh::KEY], SHORT)?
-        .trim()
-        .to_string())
+    let folder = key.parent().context("the key has no folder")?;
+    let half = format!("{file}.pub");
+    fs::create_dir_all(folder).with_context(|| format!("cannot make {}", folder.display()))?;
+    for old in [key, Path::new(&half)] {
+        match fs::remove_file(old) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error).with_context(|| format!("cannot remove {}", old.display()));
+            }
+            _ => {}
+        }
+    }
+    run(
+        "ssh-keygen",
+        &[
+            "-q", "-t", "ed25519", "-N", "", "-C", "vmsitter", "-f", &file,
+        ],
+        SHORT,
+    )?;
+    // On the disk before anything relies on it.
+    for written in [key, Path::new(&half), folder] {
+        File::open(written)
+            .and_then(|written| written.sync_all())
+            .with_context(|| format!("cannot write {} to the disk", written.display()))?;
+    }
+    Ok(public()?.trim().to_string())
 }
 
 /// The network card with the default route. The VM gets its own address on it.
@@ -509,4 +525,26 @@ fn virsh(args: &[&str]) -> Result<String> {
     let mut all = vec!["-c", "qemu:///system"];
     all.extend_from_slice(args);
     run("virsh", &all, Duration::from_secs(120))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_a_key_is_made_again() {
+        let folder = std::env::temp_dir().join(format!("vmsitter-key-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let key = folder.join("vm_key");
+        let first = make_key_at(&key).unwrap();
+        // A whole key stays.
+        assert_eq!(make_key_at(&key).unwrap(), first);
+        // What a power cut leaves.
+        for left in ["", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blbn"] {
+            fs::write(&key, left).unwrap();
+            let next = make_key_at(&key).unwrap();
+            assert!(next.starts_with("ssh-ed25519 ") && next != first);
+        }
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }
