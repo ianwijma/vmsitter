@@ -42,6 +42,10 @@ const SERVICES: [(&str, &[&str]); 4] = [
     ),
     ("shutdown", &["mount-ro", "killprocs", "savecache"]),
 ];
+/// The card with the fixed address gets this name at every start. `eth0` and `eth1`
+/// can be other cards than on the stick.
+const LAN: &str = "lan0";
+const LAN_SERVICE: &str = include_str!("../../image/host/vmsitter-lan.initd");
 /// Without these the host is of no use.
 const NEEDED: [&str; 4] = ["mdev", "networking", "sshd", "vmsitter-first"];
 
@@ -112,6 +116,21 @@ impl Host {
             0o644,
         )?;
         if let Some(gateway) = set(&self.settings.host_address).and(set(&self.settings.gateway)) {
+            let card = self.cards.first().context("no network card")?;
+            let address = format!("/sys/class/net/{card}/address");
+            let mac = read(Path::new(&address))?;
+            folder(&at("/etc/conf.d"), 0o755)?;
+            write(
+                &at("/etc/conf.d/vmsitter-lan"),
+                &format!("mac=\"{}\"\n", mac.trim()),
+                0o644,
+            )?;
+            write(&at("/etc/init.d/vmsitter-lan"), LAN_SERVICE, 0o755)?;
+            folder(&at("/etc/runlevels/boot"), 0o755)?;
+            link(
+                Path::new("/etc/init.d/vmsitter-lan"),
+                &at("/etc/runlevels/boot/vmsitter-lan"),
+            )?;
             let dns = set(&self.settings.dns).unwrap_or(gateway);
             write(
                 &at("/etc/resolv.conf"),
@@ -249,12 +268,10 @@ fn interfaces(settings: &Settings, cards: &[String]) -> String {
     let mut text = String::from("auto lo\niface lo inet loopback\n");
     match (set(&settings.host_address), set(&settings.gateway)) {
         (Some(address), Some(gateway)) => {
-            if let Some(card) = cards.first() {
-                text += &format!(
-                    "\nauto {card}\niface {card} inet static\n\taddress {address}\n\t\
-                     gateway {gateway}\n"
-                );
-            }
+            text += &format!(
+                "\nauto {LAN}\niface {LAN} inet static\n\taddress {address}\n\t\
+                 gateway {gateway}\n"
+            );
         }
         _ => {
             for card in cards {
@@ -320,6 +337,6 @@ mod tests {
             ..Settings::default()
         };
         let fixed = interfaces(&settings, &cards);
-        assert!(fixed.contains("eth1 inet static") && !fixed.contains("eth0"));
+        assert!(fixed.contains("lan0 inet static") && !fixed.contains("eth"));
     }
 }

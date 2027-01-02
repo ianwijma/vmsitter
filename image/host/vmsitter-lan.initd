@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+# On a host from the stick with a fixed address: the card that had the cable is
+# called lan0, found by its address in /etc/conf.d/vmsitter-lan.
+
+description="Names the network card with the fixed address"
+
+depend() {
+	need localmount
+	before networking
+}
+
+start() {
+	for card in /sys/class/net/*; do
+		[ -e "$card/device" ] || continue
+		[ "$(cat "$card/address")" = "$mac" ] || continue
+		[ "${card##*/}" = lan0 ] && return 0
+		ebegin "Naming ${card##*/} lan0"
+		ip link set "${card##*/}" down
+		ip link set "${card##*/}" name lan0
+		eend $?
+		return
+	done
+	eerror "There is no network card $mac"
+	return 1
+}

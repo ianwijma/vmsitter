@@ -728,6 +728,13 @@ fn unattended(stick: &Stick, targets: &[Target]) -> Result<Answers> {
             describe(&target.disk)
         );
     }
+    if install_host::shares_serial(&target.disk.path) {
+        bail!(
+            "unattended: another disk has the serial number of {}, so its fixed name can \
+             point to either. Nothing was changed. Answer the steps instead",
+            describe(&target.disk)
+        );
+    }
     if !target.empty && !settings.erase {
         bail!(
             "unattended: {} is not empty ({}). Nothing was changed. To erase it, add \

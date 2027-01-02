@@ -566,6 +566,9 @@ TRIES = {
 
 def main():
     names = sys.argv[1:] or list(TRIES)
+    # The names become folders that are deleted.
+    if unknown := [name for name in names if name not in TRIES]:
+        sys.exit(f"no try {', '.join(unknown)}. There are: {', '.join(TRIES)}")
     version = next(
         line.split('"')[1]
         for line in (ROOT / "Cargo.toml").read_text().splitlines()

@@ -299,7 +299,7 @@ def first_start(attempt, menu):
     """After the restart: the stick's menu starts the host, which starts the setup."""
     # The help under the menu is the same, whatever is chosen in it.
     def help_text(screen):
-        return screen[len(screen) * 78 // 100 : len(screen) * 90 // 100]
+        return screen[len(screen) * 76 // 100 : len(screen) * 86 // 100]
 
     end = time.time() + 120
     time.sleep(12)
@@ -323,13 +323,15 @@ def check_host(attempt, password):
         done = attempt.ssh(command)
         return done.stdout.strip()
 
-    expect(attempt, "no sign on the start line", "vmsitter.iso" not in output("cat /proc/cmdline"))
+    start_line = output("cat /proc/cmdline")
+    expect(attempt, "no sign on the start line", "vmsitter.iso" not in start_line)
+    expect(attempt, "the screen is driven as on any Alpine", "nomodeset" not in start_line)
     expect(attempt, "no sign file", output("ls /etc/vmsitter-iso 2>/dev/null") == "")
     expect(attempt, "its own inittab", "vmsitter" not in output("cat /etc/inittab") and "getty" in output("cat /etc/inittab"))
     expect(attempt, "LVM as Alpine has it", output("grep -c '^[^#]*event_activation = 0' /etc/lvm/lvmlocal.conf") in ("", "0"))
     repositories = output("cat /etc/apk/repositories")
     expect(attempt, "packages from the internet", "/media/" not in repositories and "/community" in repositories)
-    sshd = output("/usr/sbin/sshd -T")
+    sshd = output("/usr/sbin/sshd -T").lower()
     expect(attempt, "SSH with keys only", "passwordauthentication no" in sshd and "kbdinteractiveauthentication no" in sshd)
     shadow = output("grep ^root: /etc/shadow").split(":")[1]
     expect(attempt, "root's password " + ("set" if password else "off"), shadow.startswith("$6$") if password else shadow == "*")
@@ -538,13 +540,20 @@ def refusals(attempt):
 
 
 def refusal_host(attempt):
-    """A disk with a host: the menu starts it, and `unattended` never installs over it."""
+    """A disk with a host: the menu starts it, and `unattended` never installs over it.
+    With fixed addresses, those of QEMU's own network."""
     target = attempt.empty()
-    stick = attempt.stick(f'unattended = true\ndisk = "{t.by_id(t.ROCKET)}"\nerase = true\n')
+    stick = attempt.stick(
+        f'unattended = true\ndisk = "{t.by_id(t.ROCKET)}"\nerase = true\n'
+        'host_address = "10.0.2.15/24"\nvm_address = "10.0.2.16/24"\n'
+        'gateway = "10.0.2.2"\ndns = "10.0.2.3"\n'
+    )
     disks = [(t.ROCKET, target)]
     attempt.start("bios", stick, disks)
     watch_install(attempt)
     first_start(attempt, None)
+    address = attempt.ssh("ip -4 -o addr show lan0").stdout
+    expect(attempt, "the fixed address on lan0", "10.0.2.15/24" in address and "dynamic" not in address)
     attempt.ssh("sync; poweroff")
     time.sleep(8)
     attempt.close()
@@ -576,6 +585,26 @@ def changed_disk(attempt):
     attempt.close()
     untouched(attempt, "the chosen disk", chosen, before[0])
     untouched(attempt, "the disk that took its place", other, before[1])
+
+
+def older_vm(attempt):
+    """Another disk holds a VM of vmsitter: the setup would take that one. Refused."""
+    old, target = attempt.empty("old.raw", 100), attempt.empty()
+    stick = attempt.stick()
+    at = t.drive_offset(ISO)
+    (attempt.folder / "prepare.sh").write_text(
+        "echo PROBE-START\n"
+        f"pvcreate -q -ff -y {t.by_id(DATA)} && vgcreate -q vmsitter {t.by_id(DATA)}\n"
+        "sync\necho PROBE-END\n"
+    )
+    inside = f"/test/{attempt.name}"
+    in_container(f"mcopy -o -i {inside}/stick.iso@@{at} {inside}/prepare.sh ::")
+    machine = attempt.start("bios", stick, [(DATA, old), (t.ROCKET, target)])
+    t.probe(machine, "prepare.sh")
+    attempt.close()
+    settings = f'unattended = true\ndisk = "{t.by_id(t.ROCKET)}"\n'
+    disks = [(DATA, old), (t.ROCKET, target)]
+    refused(attempt, "bios", attempt.stick(settings), disks, "holds a VM", "refused-older-vm-on-another-disk")
 
 
 def cut(attempt):
@@ -620,6 +649,7 @@ TRIES = {
     "refusals": refusals,
     "refusal-host": refusal_host,
     "changed-disk": changed_disk,
+    "older-vm": older_vm,
     "cut": cut,
     "cut-unattended": cut_unattended,
     "desktop-uefi": desktop_uefi,
@@ -652,6 +682,9 @@ def shutil_rmtree(path):
 
 def main():
     names = sys.argv[1:] or list(TRIES)
+    # The names become folders that are deleted.
+    if unknown := [name for name in names if name not in TRIES]:
+        sys.exit(f"no try {', '.join(unknown)}. There are: {', '.join(TRIES)}")
     WORK.mkdir(parents=True, exist_ok=True)
     (t.TEST).mkdir(parents=True, exist_ok=True)
     # Two small machines of 4 GB at a time. A desktop one of 10 GB runs alone.

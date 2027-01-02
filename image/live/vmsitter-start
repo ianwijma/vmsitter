@@ -112,6 +112,14 @@ while :; do
         sleep 60
     else
         echo "The installer stopped. The reason is above."
+        # It may have set a fixed address to try it. Start the network anew, so
+        # that the next answers start clean.
+        killall udhcpc 2>/dev/null
+        for folder in /sys/class/net/*; do
+            [ ! -e "$folder/device" ] || ip addr flush dev "${folder##*/}"
+        done
+        rm -f /run/vmsitter-network
+        network
     fi
     while :; do
         printf 'Enter: start it again   r: restart the machine   p: switch off  > '

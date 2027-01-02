@@ -207,6 +207,25 @@ fn checks(settings: &Settings, disk: &Disk, password: Option<&str>) -> Result<Pl
         }
     }
 
+    // `vms setup` takes a volume group of ours wherever it finds one. On another disk
+    // than this one, the new host would write to that disk at its first start.
+    let chosen = disk.path.rsplit('/').next().unwrap_or_default();
+    let mut own = vec![disk.path.clone()];
+    own.extend(
+        partitions(chosen)?
+            .iter()
+            .map(|part| format!("/dev/{}", part.name)),
+    );
+    let groups = run("vgs", &["--noheadings", "-o", "vg_name,pv_name"], SHORT)
+        .context("cannot look for an older VM. Nothing was changed")?;
+    if let Some(other) = other_vm(&groups, &own) {
+        bail!(
+            "{other} holds a VM of vmsitter, and it is not on {}. The new host would use \
+             that one. Take that disk out and try again. Nothing was changed",
+            disk.path
+        );
+    }
+
     let cards = network::check(settings)?;
     let time_zone = match settings.time_zone.as_deref() {
         Some(zone) if !zone.is_empty() => zone.to_string(),
@@ -227,6 +246,41 @@ fn checks(settings: &Settings, disk: &Disk, password: Option<&str>) -> Result<Pl
         host_gb,
         host: host::Host::new(settings, cards, time_zone, password)?,
     })
+}
+
+/// A disk or partition outside `own` with a volume group `vmsitter` on it.
+fn other_vm(groups: &str, own: &[String]) -> Option<String> {
+    groups.lines().find_map(|line| {
+        let mut words = line.split_whitespace();
+        let (group, place) = (words.next()?, words.next()?);
+        (group == "vmsitter" && !own.iter().any(|mine| mine == place)).then(|| place.to_string())
+    })
+}
+
+/// Whether another disk has the serial number of this one. Then a fixed name in
+/// `/dev/disk/by-id/` can point to either of them.
+pub fn shares_serial(path: &str) -> bool {
+    let serial = |device: &str| {
+        let name = format!("--name={device}");
+        run("udevadm", &["info", "--query=property", &name], SHORT)
+            .ok()?
+            .lines()
+            .find_map(|line| line.strip_prefix("ID_SERIAL=").map(String::from))
+    };
+    let Some(wanted) = serial(path) else {
+        return false;
+    };
+    let disks = fs::read_dir("/sys/class/block").into_iter().flatten();
+    disks
+        .flatten()
+        .filter(|entry| entry.path().join("device").exists())
+        .filter(|entry| !entry.path().join("partition").exists())
+        .filter(|entry| {
+            serial(&format!("/dev/{}", entry.file_name().to_string_lossy())).as_ref()
+                == Some(&wanted)
+        })
+        .count()
+        > 1
 }
 
 /// Right before the first write: still the disk that was chosen, and nothing uses it.
@@ -488,6 +542,16 @@ fn write(plan: &Plan) -> Result<()> {
         mounted.mount(&["-t", "ext4", &start], format!("{TARGET}/boot"))?;
     }
     setup_disk()?;
+    // `setup-disk` copies `nomodeset` from the stick's start line. A normal host
+    // drives its own screen, with the firmware from our list.
+    let config = if plan.uefi {
+        format!("{TARGET}/etc/default/grub")
+    } else {
+        format!("{TARGET}/etc/update-extlinux.conf")
+    };
+    let text = fs::read_to_string(&config).with_context(|| format!("cannot read {config}"))?;
+    fs::write(&config, text.replace("nomodeset ", ""))
+        .with_context(|| format!("cannot write {config}"))?;
     if let Some(file) = start_code {
         let code = fs::read(file).with_context(|| format!("cannot read {file}"))?;
         let mut device = OpenOptions::new()
@@ -510,6 +574,13 @@ fn write(plan: &Plan) -> Result<()> {
          --no-cache add \"$@\"",
         &args,
     )?;
+    // The start menu of the host, without `nomodeset`.
+    let menu = if plan.uefi {
+        "chroot \"$1\" grub-mkconfig -o /boot/grub/grub.cfg"
+    } else {
+        "chroot \"$1\" update-extlinux"
+    };
+    logged("making the start menu", menu, &[TARGET])?;
 
     step("4/5  Putting in vmsitter, your settings and your keys...");
     // What `vms setup` will be told, and whether it takes the third partition.
@@ -606,6 +677,19 @@ mod tests {
             assert!(seen.changed(&other).is_some(), "{other:?}");
         }
         assert!(Seen::default().changed(&Seen::default()).is_some());
+    }
+
+    #[test]
+    fn a_vm_on_another_disk_is_seen() {
+        let own = ["/dev/sdb".to_string(), "/dev/sdb3".to_string()];
+        assert_eq!(
+            other_vm("  vmsitter /dev/sdb3\n  data /dev/sda1\n", &own),
+            None
+        );
+        assert_eq!(
+            other_vm("  vmsitter /dev/sda\n", &own).as_deref(),
+            Some("/dev/sda")
+        );
     }
 
     #[test]
