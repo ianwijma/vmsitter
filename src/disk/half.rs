@@ -1,0 +1,319 @@
+//! A cut in the middle of making the pool, such as a power cut, and starting it over
+//! by itself: on a host from the stick nobody is there to do it.
+//!
+//! Before the first LVM command a mark is written and synced: which partition we
+//! make the pool on, and the number we give it there. Only what has that number, on
+//! that partition, and never held a VM, is cleared. Anything else is refused as
+//! before. A whole disk is never cleared.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Seek, SeekFrom, Write};
+use std::path::Path;
+
+use anyhow::{Context, Result};
+
+use super::room::BY_UUID;
+use super::{GROUP, LONG, MAKING, SHORT, System, is_blank};
+use crate::run::run;
+use crate::{create, lock};
+
+const MIB: u64 = 1024 * 1024;
+
+/// What the mark says.
+#[derive(Debug, PartialEq)]
+pub(super) struct Mark {
+    /// `/dev/sda3`, as it was called then. [`super::existing`] looks at it.
+    pub disk: String,
+    /// `/dev/disk/by-partuuid/...`. Empty for a whole disk, which is never cleared.
+    pub fixed: String,
+    /// The number of the LVM physical volume we make there.
+    pub number: String,
+    /// How large the partition was.
+    pub sectors: u64,
+}
+
+impl Mark {
+    fn text(&self) -> String {
+        format!(
+            "{}\n{}\n{}\n{}\n",
+            self.disk, self.fixed, self.number, self.sectors
+        )
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        Some(Self {
+            disk: lines.next()?.to_string(),
+            fixed: lines.next()?.to_string(),
+            number: lines.next()?.to_string(),
+            sectors: lines.next()?.parse().ok()?,
+        })
+    }
+
+    /// On the disk of the host before this returns.
+    pub fn write(&self) -> Result<()> {
+        let new = format!("{MAKING}.new");
+        let mut file = File::create(&new).with_context(|| format!("cannot write {new}"))?;
+        file.write_all(self.text().as_bytes())
+            .and_then(|()| file.sync_all())
+            .with_context(|| format!("cannot write {new}"))?;
+        fs::rename(&new, MAKING).with_context(|| format!("cannot write {MAKING}"))?;
+        sync_folder()
+    }
+}
+
+fn sync_folder() -> Result<()> {
+    let folder = Path::new(MAKING).parent().unwrap_or(Path::new("/"));
+    File::open(folder)
+        .and_then(|folder| folder.sync_all())
+        .with_context(|| format!("cannot sync {}", folder.display()))
+}
+
+/// Removes the mark, for good: a VM comes on the pool next.
+pub(super) fn forget() -> Result<()> {
+    match fs::remove_file(MAKING) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("cannot remove {MAKING}")),
+        Ok(()) => sync_folder(),
+    }
+}
+
+/// A new number for a physical volume, as LVM writes them.
+pub(super) fn new_number() -> Result<String> {
+    let random = fs::read_to_string("/proc/sys/kernel/random/uuid")
+        .context("cannot make a number for the pool")?;
+    Ok(as_lvm(&random))
+}
+
+fn as_lvm(random: &str) -> String {
+    let mut digits = random.chars().filter(char::is_ascii_alphanumeric);
+    [6, 4, 4, 4, 4, 4, 6]
+        .map(|length| digits.by_ref().take(length).collect::<String>())
+        .join("-")
+}
+
+/// What is on the marked partition now.
+struct Found {
+    sectors: u64,
+    /// `/dev/sda3`
+    device: String,
+    /// The number and the volume group of the physical volume there, if there is one.
+    volume: Option<(String, String)>,
+    /// Every disk of the volume group `vmsitter`.
+    group_on: Vec<String>,
+    /// Name, kind and pool of every volume in that group.
+    volumes: Vec<[String; 3]>,
+}
+
+/// Whether `found` is our own unfinished pool, and nothing else.
+fn is_ours(mark: &Mark, wanted: &str, found: &Found) -> bool {
+    let Some((number, group)) = &found.volume else {
+        return false;
+    };
+    let has = |wanted: [&str; 3]| found.volumes.iter().any(|volume| *volume == wanted);
+    !mark.fixed.is_empty()
+        && mark.fixed == wanted
+        && mark.sectors == found.sectors
+        && mark.number == *number
+        && (group.is_empty() || group == GROUP)
+        && found.group_on.iter().all(|disk| *disk == found.device)
+        // Only what making the pool makes, and not the whole of it: that one is kept.
+        && found.volumes.iter().all(|[name, ..]| {
+            ["pool", "vm"].contains(&name.as_str()) || name.starts_with("lvol")
+        })
+        && !(has(["pool", "thin-pool", ""]) && has(["vm", "thin", "pool"]))
+}
+
+fn words(line: &str) -> Vec<String> {
+    line.trim().split(',').map(String::from).collect()
+}
+
+fn look(system: &System, name: &str) -> Result<Found> {
+    let device = system.dev.join(name).to_string_lossy().into_owned();
+    let all = run(
+        "pvs",
+        &[
+            "--noheadings",
+            "--separator",
+            ",",
+            "-o",
+            "pv_name,pv_uuid,vg_name",
+        ],
+        SHORT,
+    )?;
+    let all: Vec<Vec<String>> = all.lines().map(words).collect();
+    let volume = all.iter().find_map(|line| match &line[..] {
+        [at, number, group] if *at == device => Some((number.clone(), group.clone())),
+        _ => None,
+    });
+    let group_on: Vec<String> = all
+        .iter()
+        .filter(|line| line.get(2).is_some_and(|group| group == GROUP))
+        .map(|line| line[0].clone())
+        .collect();
+    let mut volumes = Vec::new();
+    if !group_on.is_empty() {
+        let list = run(
+            "lvs",
+            &[
+                "--noheadings",
+                "--separator",
+                ",",
+                "-o",
+                "lv_name,segtype,pool_lv",
+                GROUP,
+            ],
+            SHORT,
+        )?;
+        for line in list.lines() {
+            if let Ok(volume) = <[String; 3]>::try_from(words(line)) {
+                volumes.push(volume);
+            }
+        }
+    }
+    Ok(Found {
+        sectors: system.number(name, "size")?,
+        device,
+        volume,
+        group_on,
+        volumes,
+    })
+}
+
+/// Zeros over the start and the end of our own unfinished pool. In an order that a
+/// cut leaves either its number to be found again, or an empty partition.
+fn empty(device: &str) -> Result<()> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .open(device)
+        .with_context(|| format!("cannot open {device}"))?;
+    let size = file.seek(SeekFrom::End(0))?;
+    // The number is in the second sector, so that one goes last.
+    for (from, to) in [(size - MIB, size), (1024, MIB), (0, 1024)] {
+        file.seek(SeekFrom::Start(from))?;
+        file.write_all(&vec![0; (to - from) as usize])
+            .and_then(|()| file.sync_all())
+            .with_context(|| format!("cannot write to {device}"))?;
+    }
+    Ok(())
+}
+
+/// Clears our own pool when making it was cut off, so that setup can make it again.
+/// `wanted` is the disk in the settings. Does nothing in every other case: setup
+/// then says what it finds.
+pub fn clear_half_made(wanted: Option<&str>) -> Result<()> {
+    let Some(mark) = fs::read_to_string(MAKING)
+        .ok()
+        .and_then(|text| Mark::parse(&text))
+    else {
+        return Ok(());
+    };
+    let Some(uuid) = mark.fixed.strip_prefix(BY_UUID) else {
+        return Ok(());
+    };
+    // A VM was made, or is being made: then nothing is cleared.
+    if wanted != Some(mark.fixed.as_str())
+        || create::is_made()
+        || Path::new(create::CREATING).exists()
+        || !["/sbin/pvs", "/usr/sbin/pvs"]
+            .iter()
+            .any(|program| Path::new(program).exists())
+    {
+        return Ok(());
+    }
+    let _lock = lock::lock()?;
+    let system = System::read()?;
+    let Ok(name) = system.find_partition(uuid) else {
+        return Ok(());
+    };
+    if system.mounted(&name)?.is_some() || system.is_swap(&name) {
+        return Ok(());
+    }
+    let found = look(&system, &name)?;
+    if !is_ours(&mark, wanted.unwrap_or_default(), &found) {
+        return Ok(());
+    }
+    let device = found.device;
+    println!("Making the pool on {device} was cut off, and no VM was ever on it. Starting over...");
+    if !found.group_on.is_empty() {
+        run("vgremove", &["-q", "-y", "-ff", GROUP], LONG)?;
+    }
+    empty(&device)?;
+    if !is_blank(Path::new(&device), found.sectors * 512)? {
+        anyhow::bail!("{device} could not be emptied");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXED: &str = "/dev/disk/by-partuuid/0000-test";
+
+    fn mark() -> Mark {
+        Mark {
+            disk: "/dev/vmsitter-test3".into(),
+            fixed: FIXED.into(),
+            number: "ours".into(),
+            sectors: 1000,
+        }
+    }
+
+    fn found(volumes: &[[&str; 3]]) -> Found {
+        Found {
+            sectors: 1000,
+            device: "/dev/vmsitter-test3".into(),
+            volume: Some(("ours".into(), GROUP.into())),
+            group_on: vec!["/dev/vmsitter-test3".into()],
+            volumes: volumes.iter().map(|v| v.map(String::from)).collect(),
+        }
+    }
+
+    #[test]
+    fn only_our_own_unfinished_pool_is_cleared() {
+        let pool = ["pool", "thin-pool", ""];
+        let vm = ["vm", "thin", "pool"];
+        assert!(is_ours(&mark(), FIXED, &found(&[])));
+        assert!(is_ours(&mark(), FIXED, &found(&[["lvol0", "linear", ""]])));
+        assert!(is_ours(&mark(), FIXED, &found(&[pool])));
+        let mut no_group = found(&[]);
+        no_group.volume = Some(("ours".into(), String::new()));
+        no_group.group_on.clear();
+        assert!(is_ours(&mark(), FIXED, &no_group));
+
+        // A whole pool is kept, and anybody else's volume too.
+        assert!(!is_ours(&mark(), FIXED, &found(&[pool, vm])));
+        assert!(!is_ours(&mark(), FIXED, &found(&[["data", "linear", ""]])));
+
+        let refused = |change: fn(&mut Found)| {
+            let mut other = found(&[]);
+            change(&mut other);
+            assert!(!is_ours(&mark(), FIXED, &other));
+        };
+        refused(|f| f.volume = None);
+        refused(|f| f.volume = Some(("theirs".into(), GROUP.into())));
+        refused(|f| f.volume = Some(("ours".into(), "data".into())));
+        refused(|f| f.group_on.push("/dev/vmsitter-other".into()));
+        refused(|f| f.sectors = 999);
+        assert!(!is_ours(
+            &mark(),
+            "/dev/disk/by-partuuid/other",
+            &found(&[])
+        ));
+        let whole = Mark {
+            fixed: String::new(),
+            ..mark()
+        };
+        assert!(!is_ours(&whole, "", &found(&[])));
+    }
+
+    #[test]
+    fn the_mark_is_read_back() {
+        assert_eq!(Mark::parse(&mark().text()), Some(mark()));
+        // Without a partition, and what an older version wrote.
+        assert_eq!(Mark::parse("/dev/sdb"), None);
+        let number = as_lvm("0b3c6a1e-9d2f-4c8a-b1e7-5f0a2d4c6e8b\n");
+        assert_eq!(number, "0b3c6a-1e9d-2f4c-8ab1-e75f-0a2d-4c6e8b");
+    }
+}

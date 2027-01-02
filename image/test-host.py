@@ -663,6 +663,61 @@ def cut(attempt):
         attempt.close()
 
 
+def cut_setup(attempt):
+    """The plug pulled while the first setup makes the pool. With its mark it starts
+    over by itself. Without the mark it refuses and changes nothing."""
+    lvm = "pvs --noheadings -o pv_name,pv_uuid,vg_name; lvs -a --noheadings -o lv_name,segtype vmsitter"
+    # Seconds after the mark appears: nothing or only the volume, and half a pool.
+    for number, (wait, keep_mark) in enumerate(((0, True), (2, True), (1, False))):
+        target = attempt.empty(f"target-{number}.raw")
+        stick = attempt.stick(f'unattended = true\ndisk = "{t.by_id(t.ROCKET)}"\n')
+        disks = [(t.ROCKET, target)]
+        attempt.start("bios", stick, disks)
+        watch_install(attempt)
+        end = time.time() + 300
+        time.sleep(15)
+        while attempt.ssh("true").returncode != 0:
+            expect_quietly(attempt, "the host answers", time.time() < end)
+            time.sleep(0.5)
+        done = attempt.ssh(
+            "until [ -e /var/lib/vmsitter/making-pool ]; do sleep 0.05; done; "
+            f"sleep {wait}; pkill -STOP -f '[v]ms setup'; sleep 5; "
+            + ("" if keep_mark else "rm /var/lib/vmsitter/making-pool; ")
+            + f"sync; test -e /etc/vmsitter/settings.toml && {{ {lvm}; }} 2>&1",
+            timeout=200,
+        )
+        say(f"{attempt.name}: cut {number + 1}, with this on the disk:\n{done.stdout}")
+        whole = "thin-pool" in done.stdout and re.search(r"^ +vm +thin", done.stdout, re.M)
+        expect(attempt, "the pool was not finished", not whole)
+        attempt.moment(f"plug-pulled-while-making-the-pool-{number + 1}")
+        attempt.close()
+
+        attempt.start("bios", stick, disks)
+        attempt.wait_ssh()
+        end = time.time() + 400
+        if keep_mark:
+            while "Downloading" not in attempt.ssh("cat /run/vmsitter/progress").stdout:
+                expect_quietly(attempt, "setup starts over and goes on", time.time() < end)
+                time.sleep(3)
+            say(attempt.ssh("cat /var/log/vmsitter-setup.log").stdout)
+            expect(attempt, "it went on by itself, to the download", True)
+            expect(attempt, "the mark is gone", attempt.ssh("test ! -e /var/lib/vmsitter/making-pool").returncode == 0)
+        else:
+            note = "/run/vmsitter/attention/first-setup"
+            while "did not finish" not in (text := attempt.ssh(f"cat {note}").stdout):
+                expect_quietly(attempt, "setup says that it stops", time.time() < end)
+                time.sleep(3)
+            say(f"{attempt.name}: {text}")
+            after = attempt.ssh(f"{{ {lvm}; }} 2>&1").stdout
+            say(after)
+            # The number of the volume is the same: nothing was made anew.
+            numbers = re.findall(r"\S{6}-\S{4}-\S{4}-\S{4}-\S{4}-\S{4}-\S{6}", done.stdout)
+            expect(attempt, "without the mark nothing is cleared", numbers and all(n in after for n in numbers))
+            time.sleep(6)
+        attempt.moment(f"after-the-cut-{number + 1}")
+        attempt.close()
+
+
 def cut_unattended(attempt):
     """Without a keyboard, after a cut on an empty disk: a clear message, no loop."""
     target = attempt.empty()
@@ -682,6 +737,7 @@ TRIES = {
     "older-vm": older_vm,
     "cut": cut,
     "cut-unattended": cut_unattended,
+    "cut-setup": cut_setup,
     "desktop-uefi": desktop_uefi,
     "desktop-bios": desktop_bios,
 }

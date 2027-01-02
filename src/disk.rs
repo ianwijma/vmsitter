@@ -4,6 +4,7 @@
 //! disk, `room.rs` can make such a partition in the free space, and nothing else of
 //! that disk is touched. Our own finished volume group is recognised and left as it is.
 
+mod half;
 mod room;
 mod table;
 
@@ -19,6 +20,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::run::run;
 
+pub use half::clear_half_made;
 pub use room::{Choice, make_partition};
 
 const GROUP: &str = "vmsitter";
@@ -270,7 +272,7 @@ pub fn existing() -> Result<Option<String>> {
     let making = fs::read_to_string(MAKING).ok();
     let disk = match disks[..] {
         [] => {
-            if let Some(disk) = making.as_deref().map(str::trim)
+            if let Some(disk) = making.as_deref().and_then(|text| text.lines().next())
                 && is_without_group(disk)?
             {
                 bail!(
@@ -364,14 +366,15 @@ fn start_over(disk: &str) -> String {
 /// The caller holds the lock.
 pub fn prepare(disk: &str) -> Result<()> {
     if let Some(found) = existing()? {
-        forget_making()?;
+        half::forget()?;
         // Off after some restarts.
         run("vgchange", &["-q", "-ay", GROUP], LONG)?;
         println!("The disk of the VM is already there, on {found}. It is left as it is.");
         return Ok(());
     }
     // Again, right before writing: the disk can have changed while we asked.
-    let disk = match System::read()?.choose(disk)? {
+    let system = System::read()?;
+    let disk = match system.choose(disk)? {
         Choice::Disk(found) | Choice::Partition(found, _) => found.path,
         // Setup makes the partition before it comes here.
         Choice::Room(_) => bail!("{disk} has no partition for the VM. Nothing was changed"),
@@ -384,20 +387,23 @@ pub fn prepare(disk: &str) -> Result<()> {
         .to_string_lossy()
         .into_owned();
     fs::create_dir_all("/var/lib/vmsitter").context("cannot make /var/lib/vmsitter")?;
-    fs::write(MAKING, &disk).with_context(|| format!("cannot write {MAKING}"))?;
+    // Before the first LVM command: what a cut leaves can be told apart by this.
+    let name = file_name(Path::new(&disk));
+    let mark = half::Mark {
+        disk: disk.clone(),
+        fixed: system.fixed_name(&name).unwrap_or_default(),
+        number: half::new_number()?,
+        sectors: system.number(&name, "size")?,
+    };
+    mark.write()?;
     // Never forced: these refuse by themselves when they find a signature.
-    run("pvcreate", &["-q", &disk], LONG)?;
+    run(
+        "pvcreate",
+        &["-q", "--uuid", &mark.number, "--norestorefile", &disk],
+        LONG,
+    )?;
     make(&disk).with_context(|| format!("the pool is not finished.\n{}", start_over(&disk)))?;
-    forget_making()
-}
-
-fn forget_making() -> Result<()> {
-    match fs::remove_file(MAKING) {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("cannot remove {MAKING}"))
-        }
-        _ => Ok(()),
-    }
+    half::forget()
 }
 
 fn make(disk: &str) -> Result<()> {
