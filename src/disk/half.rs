@@ -128,6 +128,7 @@ fn is_ours(mark: &Mark, wanted: &str, found: &Found) -> bool {
     }
     if mark.clearing {
         // Half emptied by us. LVM's label goes last, so until then our number is there.
+        // Accepted: it also stays when somebody adds this volume to a group by hand.
         let number = mark.number.replace('-', "");
         return !found.held && found.label.as_deref() == Some(number.as_str());
     }

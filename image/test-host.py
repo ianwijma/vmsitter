@@ -813,6 +813,7 @@ def main():
     # The names become folders that are deleted.
     if unknown := [name for name in names if name not in TRIES]:
         sys.exit(f"no try {', '.join(unknown)}. There are: {', '.join(TRIES)}")
+    t.check_test_host()
     WORK.mkdir(parents=True, exist_ok=True)
     (t.TEST).mkdir(parents=True, exist_ok=True)
     # One after the other: only one test machine at a time.

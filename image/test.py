@@ -50,7 +50,20 @@ def by_id(disk):
 # leave less than 1.5 GB free. In MiB.
 MOST = 6144
 SPARE = 1536
+# The temporary machine that is kept for these tests.
+TEST_HOST = "vmsitter-iso-test"
 MACHINE_LOCK = Path.home() / ".cache/vmsitter-test-machine.lock"
+
+
+def check_test_host():
+    """Test machines only start on the computer that is kept for them. Anywhere else,
+    such as on GitHub's machines, $VMSITTER_TEST_HOST has to name that computer."""
+    name = socket.gethostname()
+    if name != TEST_HOST and os.environ.get("VMSITTER_TEST_HOST") != name:
+        raise RuntimeError(
+            f"{name} is not the computer for test machines ({TEST_HOST}). Nothing was started. "
+            "Is this really a computer for them? Then set VMSITTER_TEST_HOST to its name"
+        )
 
 
 def available():
@@ -138,6 +151,7 @@ class Machine:
         if kernel:
             command += ["-kernel", str(kernel[0]), "-initrd", str(kernel[1]), "-append", kernel[2]]
         command += extra
+        check_test_host()
         self.lock = reserve(memory)
         self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, pass_fds=[self.lock])
         self.monitor = socket.socket(socket.AF_UNIX)
@@ -611,6 +625,7 @@ def main():
     # The names become folders that are deleted.
     if unknown := [name for name in names if name not in TRIES]:
         sys.exit(f"no try {', '.join(unknown)}. There are: {', '.join(TRIES)}")
+    check_test_host()
     version = next(
         line.split('"')[1]
         for line in (ROOT / "Cargo.toml").read_text().splitlines()
