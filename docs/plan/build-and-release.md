@@ -22,7 +22,8 @@ The repository is public. No names of private machines, addresses or keys in it.
 
 ![For every change: change the code, quick checks, real test, merge. For every release: pick a version number, build and sign, test the files we ship, and you press publish.](../diagrams/build.svg)
 
-- **Nothing goes out without you.** A release is prepared automatically, you publish it.
+- **Nothing goes out by itself.** Somebody starts the release form on GitHub: version bump, release type, dry run. You let the leader agent do that (D66), and it tells you right after. In the picture, "you press publish" is now that form.
+- **Test versions** such as `0.2.0-rc.0` are marked as prerelease. `install.sh` and `vms update` never take those.
 - **We test the files we ship**, not a second build of them.
 
 ## 3. The real test

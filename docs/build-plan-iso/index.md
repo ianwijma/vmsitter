@@ -14,11 +14,12 @@ This page is for the leader agent and for every thread it starts. It comes after
 | 21 | The stick | 3, 6 | Merged | The ISO starts, and finds a key that you put on the stick |
 | 22 | The installer steps | 3 | Merged | You walk through the steps, and the right settings come out |
 | 23 | Ubuntu Desktop | 12 | Merged | The VM starts straight to the desktop |
-| 24 | Install the host | 12, 20, 21, 22 | Busy: tests wait for the temporary machine | From the stick to a working `vms status` |
+| 24 | Install the host | 12, 20, 21, 22 | Busy: last tests | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
 | 26 | The login screen | 5, 9 | Open | A monitor on the host shows both addresses |
-| 27 | Build and release the ISO | 23, 24 | Open | A tag gives a tested ISO in the draft release |
+| 27 | The release form, with the ISO | 23, 24 | Open, next | One press on "Run workflow" gives a release with a tested ISO |
 | 28 | Real box | 20 to 27 and the owner | Open | **An empty PC becomes a devbox from one stick** |
+| 29 | The weekly ISO | 27 | Open | The weekly run stops by itself when nothing changed |
 
 - **The "Needs" column is the rule, the waves are only the picture.** A thread may start as soon as everything it needs is on `develop`.
 - **Only direct needs are listed.** 12 is the full run of the MVP, and needs nearly everything before it.
@@ -29,12 +30,12 @@ This page is for the leader agent and for every thread it starts. It comes after
 1. **Work as in the build plan of the MVP**, sections 2 and 3: the same way to start, review and merge, and the same rules for every thread. First message: "Do thread N from `docs/build-plan-iso/index.md`. Read section 3 there, and sections 3 and 4 of `docs/build-plan/index.md` first."
 2. **The MVP goes first.** These threads only use a machine that no MVP thread is waiting for.
 3. **Only on the machine with KVM, one thread at a time.** The owner sees all work on the ISO as risky. So nothing of threads 20 to 28 runs on another machine, also not the screens. Exceptions: the temporary machine for the tests, and the builds on GitHub in 27. **Changed on 2027-01-02:** that machine crashed while three test machines ran on it. The owner moved all remaining tests to the temporary machine. Code and builds stay where they were. One test machine at a time.
-4. **Nothing starts before the owner's snapshot of that machine is made.** Then finish 22, and go on with 20, 21, 23, 24, 25, 26, 27. Does the real box have one disk? Then 20 goes first.
+4. **Nothing starts before the owner's snapshot of that machine is made.** Then finish 22, and go on with 20, 21, 23, 24, 27, 25, 26, 29. 27 comes before 25 and 26 since 2027-01-02: the owner wants test versions from GitHub to try on real hardware. Does the real box have one disk? Then 20 goes first.
 5. **Thread 13 needs 20 too, if its box has one disk.** Setup now only takes a whole, empty disk.
 6. **Keep the Status column up to date:** Open, Busy, In review, Merged, Stuck. Only the leader edits this page.
 7. **Do the wave checks** in section 5 on a fresh test machine.
 8. **Ask the owner only** about new design choices, a change of a decision, the stick on Windows or Mac (21), and thread 28.
-9. **Never publish a release or a weekly ISO.** The owner does that.
+9. **Only the leader starts the release form** (D66, changed on 2027-01-02), for test versions and for real releases, and tells the owner right after. Always a dry run first. Test version: the leader's own check passed. Real release: thread 28 is done too. Other threads only do dry runs. A weekly ISO still waits for the owner (D65).
 
 ## 3. Extra agreements
 
@@ -188,22 +189,45 @@ The agreements below come on top of section 4 in the build plan of the MVP.
 - **Done when:** a picture of the test machine's screen shows it, and a new address shows up within a minute.
 - **Watch out:** Alpine's own login program cannot do this. Install the `agetty` package. Text from the VM, such as its name, must not be able to send control characters to the screen.
 
-### Thread 27: build and release the ISO
+### Thread 27: the release form, with the ISO
 
 - **Needs:** 23, 24.
-- **Files:** `.github/workflows/iso.yml`, and one step in `release.yml`.
-- **Build:**
-  - Every release: build the ISO, test it, add it to the draft with its checksum.
-  - Every week: build with the newest Alpine packages. The list of packages is the same as last time? Stop. Otherwise test it, check the list for known security holes, and wait for the owner's approval. Then add it to the newest release as `vmsitter-<version>-<date>.iso`.
-  - Test: from the stick to a running service, in a test machine on GitHub. Ubuntu Desktop is tested in a separate job, straight on GitHub's machine, because a VM in a VM in a VM may not start there.
-- **Done when:** a tag gives a draft with a tested ISO, and the weekly run stops by itself when nothing changed.
+- **Files:** `.github/workflows/release.yml`, `ci.yml` (so a release can call it), a small script for the next version with a test, `docs/releasing.md`.
+- **The form is the one of the owner's other projects.** Look at `release.yml` in `ianwijma/clickered` (files in a release), `ianwijma/virtual-assistant` (Rust: version in `Cargo.toml` and `Cargo.lock`) and `ianwijma/games` (the plan summary). Same names, same order, same defaults:
+
+  | Field | Choices | Default |
+  |---|---|---|
+  | `version_bump` | patch, minor, major | patch |
+  | `release_type` | prerelease, release | prerelease |
+  | `dry_run` | yes, no | yes |
+
+  No field for the name of a prerelease: it is always `rc` (the owner's choice, as in `virtual-assistant`).
+
+- **Build:** the form replaces the start by tag. Steps:
+  1. Plan: work out the version (0.1.0 + minor + prerelease = `0.2.0-rc.0`, again = `rc.1`, then release = `0.2.0`), write the summary, stop on blockers. Only from `develop`, only by the owner's account.
+  2. The checks of CI, and the program and the ISO built with the new version in them.
+  3. Test that ISO: from the stick to a running service, in a test machine on GitHub. Ubuntu Desktop is tested in a separate job, straight on GitHub's machine, because a VM in a VM in a VM may not start there.
+  4. All green: commit the version, push it with the tag in one go.
+  5. Publish **the same files that were tested**: the program, `install.sh`, the ISO, its list of packages, `SHA256SUMS`. A prerelease is marked as one, a release becomes the latest. No draft: starting the form is the approval.
+  - A dry run does 1 to 3, pushes nothing, and keeps the files as artifacts for a few days.
+  - The notes start with how to put the ISO on a stick, and that **the installer erases the disk you choose**. A prerelease says it is a test version.
+- **Done when:** a dry run from the form is green and gives an ISO that starts. The leader then makes `0.2.0-rc.0`.
+- **Watch out:** `install.sh` and `vms update` take the latest release, so they never see a prerelease. Until 0.2.0 is out, a newer test version means a new stick, or the file by hand. `docs/releasing.md` says so. The file on GitHub must stay under 2 GB.
+
+### Thread 29: the weekly ISO
+
+- **Needs:** 27.
+- **Files:** `.github/workflows/iso.yml`.
+- **Build:** every week, with the newest Alpine packages. The list of packages is the same as last time? Stop. Otherwise test it, check the list for known security holes, and wait for the owner's approval. Then add it to the newest release as `vmsitter-<version>-<date>.iso`.
+- **Done when:** the weekly run stops by itself when nothing changed.
 - **Watch out:** never make a weekly release of its own. `install.sh` and `vms update` take the newest release, and would find no program there.
 
 ### Thread 28: real box
 
-- **Needs:** everything above, **and the owner:** a PC that may be erased, a stick, and a yes to publish.
-- **Do:** add the stick and its settings file to `skill/SKILL.md`. Then write the stick as the owner would, install, connect a monitor, and let an agent work in the VM.
-- **Done when:** it works without help from us. Then prepare 0.2 as a draft release.
+- **Needs:** 20 to 27, **and the owner:** a PC that may be erased, and a stick.
+- **Before that:** the owner tries test versions (`0.2.0-rc.N`) on real hardware as soon as 27 makes them. What goes wrong there is fixed before this thread.
+- **Do:** add the stick and its settings file to `skill/SKILL.md`. Then the owner writes the stick, installs, connects a monitor, and lets an agent work in the VM.
+- **Done when:** it works without help from us. Then the leader releases 0.2.0.
 
 ## 5. Wave checks
 

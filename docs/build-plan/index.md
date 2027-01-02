@@ -37,7 +37,7 @@ This page is for the leader agent and for every thread it starts. Background: [t
 4. **Do the wave checks** (section 6) on a fresh test machine. If one fails, send it to the thread that owns the files.
 5. **Stuck twice on the same thing?** Choose a simpler way, or give it to another agent. Do not let it try forever.
 6. **Ask the owner only** about new design choices, a change of a decision, and threads 13 and 14.
-7. **Never publish a release.** Prepare it as a draft. The owner presses publish.
+7. **Only the leader makes releases**, with the release form (D66, changed on 2027-01-02). Other threads never do.
 
 ## 3. Rules for every thread
 

@@ -93,3 +93,4 @@ Questions that are still open: [open-questions.md](open-questions.md).
 | D63 | Seeing the VM's desktop from your own computer comes later. | [ISO](plan/iso.md) |
 | D64 | Setup through a browser comes later, in [issue 8](https://github.com/ianwijma/vmsitter/issues/8). Answers question 24. | [ISO](plan/iso.md) |
 | D65 | A weekly ISO only goes online after the owner approves it. Answers question 28. | [ISO](plan/iso.md), [build and release](plan/build-and-release.md) |
+| D66 | A release is made with the form of the owner's other projects: version bump, release type, dry run. A prerelease is always called `rc`. The leader agent starts it, for test versions and real releases. | [build and release](plan/build-and-release.md) |
