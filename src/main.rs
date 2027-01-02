@@ -25,6 +25,7 @@ mod cli;
 mod control;
 mod crashes;
 mod create;
+mod desktop;
 mod disk;
 mod gate;
 mod guard;
@@ -33,6 +34,7 @@ mod install_host;
 mod installer;
 #[allow(dead_code)] // for later threads
 mod lock;
+mod progress;
 mod role;
 #[allow(dead_code)] // for later threads
 mod run;

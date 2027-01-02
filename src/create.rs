@@ -1,4 +1,4 @@
-//! Make the VM.
+//! Make the VM: Ubuntu Desktop, put on its disk by Ubuntu's own installer.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -7,28 +7,24 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use serde_json::json;
 
 use crate::run::run;
 use crate::settings::Settings;
-use crate::{gate, ssh};
+use crate::{desktop, gate, progress, setup, ssh};
 
-const IMAGE_URL: &str = "https://cloud-images.ubuntu.com/releases/26.04/release";
-const IMAGE_NAME: &str = "ubuntu-26.04-server-cloudimg-amd64.img";
 const STATE: &str = "/var/lib/vmsitter";
-const IMAGES: &str = "/var/lib/vmsitter/images";
-const SEED: &str = "/var/lib/vmsitter/seed.iso";
 const XML: &str = "/var/lib/vmsitter/vm.xml";
 pub const DISK: &str = "/dev/vmsitter/vm";
 /// There while we write a new VM to the disk.
 pub const CREATING: &str = "/var/lib/vmsitter/creating";
 const CONSOLE_LOG: &str = "/var/log/vmsitter-console.log";
-const GUEST_SCRIPT: &str = include_str!("../guest/setup.sh");
+/// Less than this and Ubuntu Desktop does not install and run well, in MiB.
+pub const MIN_MEMORY: u64 = 2700;
 
 const SHORT: Duration = Duration::from_secs(30);
 const LONG: Duration = Duration::from_secs(30 * 60);
-/// The first start installs packages, which can be slow.
-const FIRST_START: Duration = Duration::from_secs(30 * 60);
+/// A start of the installed Ubuntu.
+const FIRST_START: Duration = Duration::from_secs(15 * 60);
 
 /// Makes the VM, starts it and waits until it answers.
 ///
@@ -65,7 +61,89 @@ pub fn make_vm(settings: &Settings) -> Result<()> {
     if let Err(error) = gate::install() {
         println!("`vms` is not in the VM yet, the service tries again: {error:#}");
     }
+    // The tools for the VM go here: it runs, and setup still holds the lock.
     show_addresses()
+}
+
+/// Whether there is a whole VM: it has a definition and no half written disk.
+pub fn is_made() -> bool {
+    Path::new(XML).exists() && !Path::new(CREATING).exists()
+}
+
+/// Everything that can fail before a new VM is made, without touching a disk:
+/// the host's packages, the settings and the Ubuntu ISO. A wipe asks this
+/// before anything is lost.
+pub fn ready(settings: &Settings) -> Result<()> {
+    prepare_host()?;
+    plan(settings)?;
+    desktop::archive_answers()?;
+    desktop::iso()?;
+    Ok(())
+}
+
+/// What the new VM gets. Fails on a setting that cannot work.
+struct Plan {
+    name: String,
+    card: String,
+    mac: String,
+    memory: u64,
+}
+
+fn plan(settings: &Settings) -> Result<Plan> {
+    if settings.ssh_keys.is_empty() {
+        bail!("no SSH keys in the settings: you could not log in to the VM");
+    }
+    // One key on each line of `authorized_keys`.
+    if settings
+        .ssh_keys
+        .iter()
+        .any(|key| key.chars().any(char::is_control))
+    {
+        bail!("an SSH key in the settings has more than one line");
+    }
+    let name = match &settings.vm_name {
+        Some(name) => name.clone(),
+        None => {
+            let host = fs::read_to_string("/proc/sys/kernel/hostname")?;
+            format!("{}-vm", host.trim())
+        }
+    };
+    if !setup::is_name(&name) {
+        bail!("`{name}` is not a usable name for the VM: letters, numbers and `-`, at most 63");
+    }
+    let memory = match settings.memory_mb {
+        Some(memory) => memory,
+        None => default_memory()?,
+    };
+    if memory < MIN_MEMORY {
+        bail!("{memory} MB of memory is too little for Ubuntu Desktop: {MIN_MEMORY} MB is needed");
+    }
+    let card = network_card()?;
+    let mac = mac(&card)?;
+    let plan = Plan {
+        name,
+        card,
+        mac,
+        memory,
+    };
+    desktop::check(&desktop_machine(settings, &plan, ""))?;
+    Ok(plan)
+}
+
+fn desktop_machine<'a>(
+    settings: &'a Settings,
+    plan: &'a Plan,
+    host_key: &'a str,
+) -> desktop::Machine<'a> {
+    desktop::Machine {
+        settings,
+        name: &plan.name,
+        card: &plan.card,
+        mac: &plan.mac,
+        memory_mb: plan.memory,
+        disk: DISK,
+        host_key,
+    }
 }
 
 /// What this part needs on the host, also after a restart.
@@ -76,10 +154,14 @@ fn prepare_host() -> Result<()> {
             "add",
             "-q",
             "qemu-img",
+            // The screen of a desktop.
+            "qemu-hw-display-virtio-vga",
             "openssh-client-default",
             "openssh-keygen",
             "socat",
             "xorriso",
+            // To check Ubuntu's signature.
+            "gpgv",
         ],
         LONG,
     )?;
@@ -177,14 +259,7 @@ impl std::fmt::Display for RestartNeeded {
 impl std::error::Error for RestartNeeded {}
 
 fn create(settings: &Settings) -> Result<()> {
-    if settings.ssh_keys.is_empty() {
-        bail!("no SSH keys in the settings: you could not log in to the VM");
-    }
-    let card = network_card()?;
-    let memory = match settings.memory_mb {
-        Some(memory) => memory,
-        None => default_memory()?,
-    };
+    let plan = plan(settings)?;
 
     // A lost libvirt definition must never erase a VM. With the marker, we were
     // the ones writing to the disk, and an interrupted setup goes on.
@@ -196,31 +271,31 @@ fn create(settings: &Settings) -> Result<()> {
     }
 
     // Everything that can fail comes before the disk is emptied.
-    fs::create_dir_all(IMAGES).with_context(|| format!("cannot make {IMAGES}"))?;
-    make_seed(settings, &make_key()?)?;
-    let image = download_image()?;
+    let host_key = make_key()?;
+    desktop::archive_answers()?;
+    let iso = desktop::iso()?;
+    desktop::stop_installer()?;
 
-    println!("Writing Ubuntu to the disk of the VM...");
     // Empty all of it, so nothing of an earlier VM stays behind.
     fs::write(CREATING, "").with_context(|| format!("cannot write {CREATING}"))?;
-    run("blkdiscard", &[DISK], LONG)?;
-    run(
-        "qemu-img",
-        &[
-            "convert",
-            "-n",
-            "--target-is-zero",
-            "-O",
-            "raw",
-            &image,
-            DISK,
-        ],
-        LONG,
-    )?;
+    let _ = fs::remove_file(ssh::DESKTOP);
+    run("blkdiscard", &["-f", DISK], LONG)?;
+    desktop::install(&iso, &desktop_machine(settings, &plan, &host_key))?;
 
-    fs::write(XML, domain(&card, memory)?).with_context(|| format!("cannot write {XML}"))?;
+    // Only now: a VM that is defined has a whole system on its disk.
+    fs::write(ssh::DESKTOP, "").with_context(|| format!("cannot write {}", ssh::DESKTOP))?;
+    fs::write(XML, domain(&plan)?).with_context(|| format!("cannot write {XML}"))?;
     virsh(&["define", XML])?;
     fs::remove_file(CREATING).with_context(|| format!("cannot remove {CREATING}"))?;
+    // What an earlier version kept for Ubuntu Server. No VM uses it any more.
+    for old in [
+        "images/ubuntu-26.04-server-cloudimg-amd64.img",
+        "seed.iso",
+        "user-data",
+        "meta-data",
+    ] {
+        let _ = fs::remove_file(Path::new(STATE).join(old));
+    }
     Ok(())
 }
 
@@ -258,105 +333,6 @@ fn make_key() -> Result<String> {
         .to_string())
 }
 
-/// The small disk from which cloud-init reads the name, the keys and our script.
-fn make_seed(settings: &Settings, host_key: &str) -> Result<()> {
-    let name = match &settings.vm_name {
-        Some(name) => name.clone(),
-        None => {
-            let host = fs::read_to_string("/proc/sys/kernel/hostname")?;
-            format!("{}-vm", host.trim())
-        }
-    };
-    let mut keys = settings.ssh_keys.clone();
-    keys.push(host_key.to_string());
-
-    // JSON is also YAML, and needs no escaping by hand.
-    let user_data = json!({
-        "hostname": name,
-        "disable_root": false,
-        "ssh_authorized_keys": keys,
-        "write_files": [{
-            "path": "/usr/local/sbin/vmsitter-guest-setup",
-            "permissions": "0755",
-            "content": GUEST_SCRIPT,
-        }],
-        "runcmd": [["/usr/local/sbin/vmsitter-guest-setup"]],
-    });
-    // A new id makes cloud-init treat a new disk as a first start.
-    let id = std::time::UNIX_EPOCH.elapsed()?.as_secs();
-    let meta_data = json!({ "instance-id": format!("vmsitter-{id}"), "local-hostname": name });
-
-    let user_file = format!("{STATE}/user-data");
-    let meta_file = format!("{STATE}/meta-data");
-    fs::write(&user_file, format!("#cloud-config\n{user_data}\n"))?;
-    fs::write(&meta_file, format!("{meta_data}\n"))?;
-    run(
-        "xorriso",
-        &[
-            "-as", "mkisofs", "-quiet", "-output", SEED, "-volid", "cidata", "-joliet", "-rock",
-            &user_file, &meta_file,
-        ],
-        SHORT,
-    )?;
-    Ok(())
-}
-
-/// Downloads the Ubuntu image, unless the one we have is still the newest.
-pub fn download_image() -> Result<String> {
-    let sums = run(
-        "wget",
-        &[
-            "-q",
-            "-T",
-            "60",
-            "-O",
-            "-",
-            &format!("{IMAGE_URL}/SHA256SUMS"),
-        ],
-        Duration::from_secs(120),
-    )?;
-    let wanted = sums
-        .lines()
-        .find_map(|line| {
-            let (sum, name) = line.split_once(' ')?;
-            (name.trim_start_matches([' ', '*']) == IMAGE_NAME).then_some(sum)
-        })
-        .with_context(|| format!("no checksum for {IMAGE_NAME}"))?;
-
-    let image = format!("{IMAGES}/{IMAGE_NAME}");
-    if Path::new(&image).exists() && checksum(&image)? == wanted {
-        return Ok(image);
-    }
-
-    println!("Downloading Ubuntu 26.04 (about 850 MB)...");
-    let part = format!("{image}.part");
-    run(
-        "wget",
-        &[
-            "-q",
-            // Goes on where an earlier try stopped.
-            "-c",
-            "-T",
-            "60",
-            "-O",
-            &part,
-            &format!("{IMAGE_URL}/{IMAGE_NAME}"),
-        ],
-        LONG,
-    )?;
-    if checksum(&part)? != wanted {
-        fs::remove_file(&part)?;
-        bail!("the Ubuntu download is damaged (wrong checksum). Run setup again");
-    }
-    fs::rename(&part, &image)?;
-    Ok(image)
-}
-
-fn checksum(file: &str) -> Result<String> {
-    let output = run("sha256sum", &[file], LONG)?;
-    Ok(output.split_whitespace().next().unwrap_or("").to_string())
-}
-
 /// The network card with the default route. The VM gets its own address on it.
 fn network_card() -> Result<String> {
     fs::read_to_string("/proc/net/route")?
@@ -381,16 +357,23 @@ fn default_memory() -> Result<u64> {
     Ok(total.saturating_sub(host))
 }
 
-fn domain(card: &str, memory: u64) -> Result<String> {
-    // The same on every wipe, so the VM keeps its address. Differs per host, and
-    // from the host's own: in a VM that one often starts with 52:54:00 too.
+/// The VM's MAC address. The same on every wipe, so the VM keeps its address.
+/// Differs per host, and from the host's own: in a VM that one often starts with
+/// 52:54:00 too.
+fn mac(card: &str) -> Result<String> {
     let address = format!("/sys/class/net/{card}/address");
     let address = fs::read_to_string(&address).with_context(|| format!("cannot read {address}"))?;
     let tail = address
         .trim()
         .get(9..)
         .context("the network card has no MAC address")?;
-    let mac = format!("52:76:6d:{tail}");
+    Ok(format!("52:76:6d:{tail}"))
+}
+
+fn domain(plan: &Plan) -> Result<String> {
+    let Plan {
+        card, mac, memory, ..
+    } = plan;
     let cpus = thread::available_parallelism()?;
     let product = crate::role::VM_PRODUCT_NAME;
     let cid = ssh::CID;
@@ -416,12 +399,6 @@ fn domain(card: &str, memory: u64) -> Result<String> {
       <source dev='{DISK}'/>
       <target dev='vda' bus='virtio'/>
     </disk>
-    <disk type='file' device='cdrom'>
-      <driver name='qemu' type='raw'/>
-      <source file='{SEED}'/>
-      <target dev='sda' bus='sata'/>
-      <readonly/>
-    </disk>
     <interface type='direct'>
       <mac address='{mac}'/>
       <source dev='{card}' mode='bridge'/>
@@ -438,7 +415,7 @@ fn domain(card: &str, memory: u64) -> Result<String> {
       <target type='virtio' name='org.qemu.guest_agent.0'/>
     </channel>
     <graphics type='vnc' listen='127.0.0.1'/>
-    <video><model type='vga'/></video>
+    <video><model type='virtio'/></video>
     <memballoon model='none'/>
     <rng model='virtio'><backend model='random'>/dev/urandom</backend></rng>
   </devices>
@@ -448,7 +425,7 @@ fn domain(card: &str, memory: u64) -> Result<String> {
 }
 
 fn wait_until_it_answers() -> Result<()> {
-    println!("Waiting for the VM. The first start takes a few minutes...");
+    let _progress = progress::step("Waiting for the VM, this takes a few minutes");
     let start = Instant::now();
     let left = || FIRST_START.saturating_sub(start.elapsed());
 
@@ -459,25 +436,33 @@ fn wait_until_it_answers() -> Result<()> {
         }
         thread::sleep(Duration::from_secs(5));
     }
-    // Ends with an error when the first start had one.
-    if let Err(error) = ssh::in_vm("cloud-init status --wait --long", left()) {
+    // Ends with an error when the first start had one. Only 1 is that: 2 is a
+    // warning, and the Desktop has those.
+    let first_start = "! command -v cloud-init >/dev/null || \
+                       { cloud-init status --wait --long >/dev/null; [ $? != 1 ]; }";
+    if let Err(error) = ssh::in_vm(first_start, left()) {
         println!("The first start of the VM reported a problem: {error:#}");
     }
     let ping = || {
         let ping = r#"{"execute":"guest-ping"}"#;
         virsh(&["qemu-agent-command", "vmsitter", ping])
     };
-    if ping().is_err() {
-        // The first start could not install it, for example without internet.
-        println!("No guest agent. Running the script in the VM again...");
+    // SSH can be there a moment before the guest agent is.
+    let until = Instant::now() + Duration::from_secs(60);
+    let mut answer = ping();
+    while answer.is_err() && Instant::now() < until {
+        thread::sleep(Duration::from_secs(5));
+        answer = ping();
+    }
+    if answer.is_err() {
+        // A VM with Ubuntu Server from an earlier version installs it with this
+        // script, and could not, for example without internet.
+        println!("No guest agent. Trying the first start's script in the VM again...");
         if let Err(error) = ssh::in_vm("/usr/local/sbin/vmsitter-guest-setup", LONG) {
-            println!("The script failed: {error:#}");
+            println!("That failed: {error:#}");
         }
         thread::sleep(Duration::from_secs(5));
-        ping().context(
-            "the guest agent is not there. Has the VM no internet? \
-             Some switches and providers allow only one machine per port",
-        )?;
+        ping().context("the guest agent is not there. Look at the VM with `vms screen`")?;
     }
     println!("The VM answers after {}s.", start.elapsed().as_secs());
     Ok(())
@@ -509,7 +494,14 @@ fn show_addresses() -> Result<()> {
 
     println!("Host: {}", host.unwrap_or("no address"));
     println!("VM:   {}", guest.unwrap_or("no address yet"));
-    println!("Log in with `vms ssh`, or over SSH as root or ubuntu.");
+    println!(
+        "Log in with `vms ssh`, or over SSH as {}.",
+        if Path::new(ssh::DESKTOP).exists() {
+            "`agent`"
+        } else {
+            "root or ubuntu"
+        }
+    );
     Ok(())
 }
 

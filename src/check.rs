@@ -7,7 +7,9 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 
 use crate::disk::{self, System};
+use crate::run::run;
 use crate::settings::Settings;
+use crate::{create, desktop};
 
 pub enum Level {
     Fine,
@@ -67,7 +69,62 @@ pub fn is_root() -> bool {
 
 /// The checks of the machine itself, which settings cannot change.
 pub fn machine() -> Result<Vec<Item>> {
-    Ok(vec![virtualization()?, memory()?, network()?])
+    let mut memory = memory()?;
+    let mut room = room()?;
+    // A VM that is there is left alone, so setup makes and downloads nothing. A
+    // wipe checks both again before it deletes anything.
+    if create::is_made() {
+        for item in [&mut memory, &mut room] {
+            if matches!(item.level, Level::Stop) {
+                item.level = Level::Warn;
+            }
+        }
+    }
+    Ok(vec![virtualization()?, memory, network()?, room])
+}
+
+/// Fails when there is no room to download the ISO.
+pub fn room_for_iso() -> Result<()> {
+    let room = room()?;
+    if matches!(room.level, Level::Stop) {
+        bail!(room.text);
+    }
+    Ok(())
+}
+
+/// The host keeps the ISO of Ubuntu Desktop, also for a wipe.
+fn room() -> Result<Item> {
+    let needed = desktop::room_needed_kib();
+    if needed == 0 {
+        return Ok(item(Level::Fine, "the ISO of Ubuntu Desktop is here"));
+    }
+    // `/var/lib/vmsitter` may not be there yet.
+    let df = run(
+        "df",
+        &["-Pk", "/var/lib"],
+        std::time::Duration::from_secs(30),
+    )?;
+    let free: u64 = df
+        .lines()
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(3)?.parse().ok())
+        .context("cannot read how much room /var/lib has")?;
+    let gb = |kib: u64| kib as f64 / (1024.0 * 1024.0);
+    Ok(if free < needed {
+        item(
+            Level::Stop,
+            format!(
+                "{:.1} GB free on this machine, and the ISO of Ubuntu Desktop needs {:.1} GB",
+                gb(free),
+                gb(needed)
+            ),
+        )
+    } else {
+        item(
+            Level::Fine,
+            format!("{:.1} GB free for the ISO of Ubuntu Desktop", gb(free)),
+        )
+    })
 }
 
 fn virtualization() -> Result<Item> {
@@ -97,10 +154,11 @@ fn memory() -> Result<Item> {
         / 1024;
     let gb = mib as f64 / 1024.0;
     // A machine sold as 8 GB shows a bit less: the firmware keeps some.
-    Ok(if mib < 2800 {
+    // The VM gets all but 1 GB.
+    Ok(if mib < create::MIN_MEMORY + 1024 {
         item(
             Level::Stop,
-            format!("{gb:.1} GB of memory. At least 3 GB is needed"),
+            format!("{gb:.1} GB of memory. At least 4 GB is needed for Ubuntu Desktop"),
         )
     } else if mib < 7500 {
         item(

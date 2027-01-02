@@ -495,7 +495,7 @@ fn check_name(name: &str) -> Result<()> {
 }
 
 /// `192.168.1.10/24`. Gives the address and the mask of its network.
-fn address(text: &str) -> Result<(Ipv4Addr, u32)> {
+pub fn address(text: &str) -> Result<(Ipv4Addr, u32)> {
     let parsed = text.split_once('/').and_then(|(address, bits)| {
         let bits: u32 = bits.parse().ok().filter(|bits| (8..=30).contains(bits))?;
         Some((address.parse::<Ipv4Addr>().ok()?, u32::MAX << (32 - bits)))
@@ -514,7 +514,7 @@ fn usable(ip: Ipv4Addr) -> bool {
     !(ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() || ip.is_broadcast())
 }
 
-fn plain_address(text: &str) -> Result<Ipv4Addr> {
+pub fn plain_address(text: &str) -> Result<Ipv4Addr> {
     match text.parse::<Ipv4Addr>() {
         Ok(ip) if usable(ip) => Ok(ip),
         _ => bail!("`{text}` is not an address such as 192.168.1.1"),
@@ -547,7 +547,7 @@ fn check_password(password: &str) -> Result<()> {
 }
 
 /// It becomes part of a path on the host.
-fn check_time_zone(zone: &str) -> Result<()> {
+pub fn check_time_zone(zone: &str) -> Result<()> {
     let fine = zone.len() <= 64
         && zone.split('/').all(|part| {
             part.starts_with(|c: char| c.is_ascii_alphabetic())

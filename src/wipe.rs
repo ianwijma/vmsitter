@@ -15,7 +15,7 @@ use crate::control::{self, VM};
 use crate::lock::lock;
 use crate::run::run;
 use crate::settings::Settings;
-use crate::{create, snapshots};
+use crate::{create, desktop, snapshots};
 
 /// The code, until it is used. Its age is the file's.
 const CODE: &str = "/run/vmsitter/wipe-code";
@@ -41,7 +41,8 @@ fn offer() -> Result<()> {
     for line in lines {
         println!("  - snapshot {line}");
     }
-    println!("Then a fresh Ubuntu is made, with the same names and keys.");
+    println!("Then a fresh Ubuntu Desktop is made, with the same names and keys.");
+    println!("Its login is `agent`. It takes 10 to 40 minutes.");
 
     let mut random = [0; 3];
     File::open("/dev/urandom")
@@ -79,11 +80,10 @@ fn confirmed(code: &str) -> Result<()> {
 
     // Everything that can fail comes before the first thing is lost.
     let settings = Settings::load()?;
-    if settings.ssh_keys.is_empty() {
-        bail!("no SSH keys in the settings, so the new VM cannot be made. Nothing was changed");
-    }
-    println!("Checking the Ubuntu image...");
-    create::download_image().context("nothing was changed")?;
+    println!("Checking what the new VM needs...");
+    create::ready(&settings).context("nothing was changed")?;
+    // Left from a setup that was cut off, it would write to the disk we empty.
+    desktop::stop_installer().context("nothing was changed")?;
     snapshots::clean_up()?;
 
     let defined = control::virsh(&["list", "--all", "--name"], SHORT)

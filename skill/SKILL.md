@@ -1,11 +1,11 @@
 ---
 name: vmsitter
-description: Install and run vmsitter on a fresh Alpine machine over SSH - one guarded Ubuntu VM with crash recovery, snapshots and updates. Use when asked to set up, use, check or repair a vmsitter machine, or when you work inside a "vmsitter VM".
+description: Install and run vmsitter on a fresh Alpine machine over SSH - one guarded Ubuntu Desktop VM with crash recovery, snapshots and updates. Use when asked to set up, use, check or repair a vmsitter machine, or when you work inside a "vmsitter VM".
 ---
 
 # vmsitter
 
-vmsitter turns a machine into a **host** (Alpine) that guards **one Ubuntu 26.04 VM**. You work in the VM. The host restarts it when it dies or hangs, keeps snapshots of its disk, and collects stats. The program is `vms` (same as `vmsitter`).
+vmsitter turns a machine into a **host** (Alpine) that guards **one VM with the full Ubuntu 26.04 Desktop**. You work in the VM, as the user `agent`. The host restarts it when it dies or hangs, keeps snapshots of its disk, and collects stats. The program is `vms` (same as `vmsitter`).
 
 **Where are you?** `cat /sys/class/dmi/id/product_name`. `vmsitter VM` means inside the VM: go to [Inside the VM](#inside-the-vm). Anything else: you are on the host, or nothing is installed yet.
 
@@ -21,13 +21,14 @@ vmsitter turns a machine into a **host** (Alpine) that guards **one Ubuntu 26.04
 
 - A machine with **Alpine Linux** on x86_64, and root over SSH. Other systems cannot be the host.
 - Virtualization on (VT-x or AMD-V; for a Proxmox VM: CPU type `host`).
-- At least 3 GB of memory, better 8 GB.
+- At least 4 GB of memory, better 8 GB.
+- About 7 GB free on the host's own disk: the Ubuntu ISO stays there for a wipe.
 - Room for the VM, at least 64 GB, one of:
   - a **whole, empty disk**: no partitions, no data;
   - an **empty partition**;
   - **free space at the end of the disk Alpine is on** (behind its last partition; space between partitions does not count). Setup makes a partition there and leaves the others as they are. See [Alpine on a part of a disk](#alpine-on-a-part-of-a-disk).
 - A **wired** network with DHCP that allows a second MAC address (the VM gets its own address). No Wi-Fi.
-- Internet: Alpine packages, and the Ubuntu image (about 850 MB) from cloud-images.ubuntu.com.
+- Internet: Alpine packages, the Ubuntu Desktop ISO (about 6 GB) from releases.ubuntu.com, and Ubuntu's archive while it installs.
 - The public SSH keys that may log in to the VM.
 
 ## Alpine on a part of a disk
@@ -94,7 +95,13 @@ host_name = "otter"                 # default: the name the machine has now
 vm_name = "otter-vm"                # default: <host_name>-vm
 memory_mb = 6144                    # default: all but 1 GB (2 GB above 64 GB)
 silent_minutes = 10                 # reset a VM that is silent this long
+time_zone = "Europe/Amsterdam"      # of the VM. Default: looked up through the internet
+vm_address = "192.168.1.11/24"      # a fixed address for the VM. Default: DHCP
+gateway = "192.168.1.1"             # only with vm_address. Default: the host's
+dns = "192.168.1.1"                 # only with vm_address. Default: the gateway
 ```
+
+Settings for the VM count when a VM is made: at the first setup and at a `wipe`.
 
 A misspelled key is ignored without a word. Setup may rewrite the file and drop comments. `vms check` shows what can be used; if the file you were given names something else, or a disk with data on it, stop and ask.
 
@@ -119,7 +126,7 @@ As root on the host:
 3. `vms check` changes nothing. `ok` and `warn` are fine, `STOP` must be solved first.
 4. `vms setup --yes`. Without `--yes` it asks questions, which you cannot answer without a terminal.
 
-**Setup takes long**: it downloads Ubuntu and then waits for the first start, which takes minutes (it gives up after 30). If your tool cuts off long commands, run it in the background and watch the log until the `exit` line:
+**Setup takes long**, often 30 to 60 minutes: it downloads the Ubuntu ISO (6 GB), then Ubuntu's own installer puts it in the VM, with the security updates. `vms status` says on its `Setup:` line where it is. If your tool cuts off long commands, run it in the background and watch the log until the `exit` line:
 
 ```sh
 nohup sh -c 'vms setup --yes; echo "exit $?"' >/root/vms-setup.log 2>&1 &
@@ -128,22 +135,24 @@ tail -n 5 /root/vms-setup.log      # repeat until it ends with "exit N"
 
 **Restart, mostly on a machine that is itself a VM:** setup stops once with `RESTART NEEDED` (exit code 3). That is not a failure. Run `reboot`, wait until SSH answers again, and run `vms setup --yes` again. It goes on where it was.
 
-Done = setup ends with exit code 0 and prints the addresses of the host and the VM. Running setup again is always safe: what is there is left as it is.
+Done = setup ends with exit code 0 and prints the addresses of the host and the VM. The VM is then at its desktop, logged in, and never locks. Running setup again is always safe: what is there is left as it is. **Cut off** (Ctrl+C, lost SSH, power cut)? Run `vms setup --yes` again: it does not download again what it has, and starts Ubuntu's install over.
 
 ## Log in to the VM
 
 Two ways:
 
-1. **From the host: `vms ssh`.** A direct line, works also without network. You are root. It takes **no command**, but reads from stdin:
+1. **From the host: `vms ssh`.** A direct line, works also without network. You are `agent`, and `sudo` asks no password. It takes **no command**, but reads from stdin:
 
    ```sh
    echo 'uname -a' | vms ssh
    vms ssh <<'EOF'
-   apt-get update
+   sudo apt-get update
    EOF
    ```
 
-2. **From another machine: normal SSH** to the VM's own address (`vms status` shows it), as `root` or `ubuntu`, with a key from `ssh_keys`. The host itself **cannot** reach that address: on the host use `vms ssh`.
+2. **From another machine: normal SSH** to the VM's own address (`vms status` shows it), as `agent`, with a key from `ssh_keys`. There are no passwords. The host itself **cannot** reach that address: on the host use `vms ssh`.
+
+A VM from before the desktop has Ubuntu Server: there `vms ssh` gives `root`, and from outside it is `root` or `ubuntu`. It stays like that until a `wipe`.
 
 ## Commands on the host
 
@@ -168,7 +177,7 @@ All as root.
 | `vms restore <number>` | put a snapshot back (ask first) |
 | `vms delete <number>` | delete one snapshot (ask first) |
 | `vms wipe` | shows what would be lost and a code. Changes nothing |
-| `vms wipe --confirm <code>` | make a fresh Ubuntu, same names and keys (ask first; code valid 5 minutes) |
+| `vms wipe --confirm <code>` | make a fresh Ubuntu Desktop, same names and keys, 10 to 40 minutes, no new download of the ISO (ask first; code valid 5 minutes) |
 | `vms update` / `vms rollback` | new version of vmsitter / back to the one before. The VM keeps running |
 
 - **Snapshots:** there are only **two**. A new one replaces the oldest, whoever made it: two snapshots made inside the VM push out both of the host's. The service also makes one by itself every day at 03:00 (host time), and right after the install if that is later than 03:00. A `wipe` deletes all snapshots and does not bring a new one until the next day (unless none was made yet that day). So look up numbers with `vms snapshots`. Numbers are not used again.
@@ -199,6 +208,8 @@ These lines in the service log are normal: `waiting for another change to the VM
 | `Healthy: no` | Normal for some minutes while booting. Longer: `vms screen` and the console log |
 | `Stats: nothing new` or no answer | `rc-service vmsitter status`, then the log |
 | Setup or a command fails | Read the message, it says what to do. Running `vms setup` again is safe |
+| `Setup: not finished` | A setup or wipe was cut off. Run `vms setup --yes` |
+| `Ubuntu's installer did not finish` | Look in `/var/log/vmsitter-install.log` on the host, then `vms setup --yes` again |
 | `did not work yet ... Trying again` | Harmless if setup goes on. Keep the whole output and tell the owner |
 | `is not empty`, `holds data`, `older system`, or a hint to empty a disk | Stop and ask the owner |
 | `partition table ... is not as expected` | Stop. Do not restart the machine. Tell the owner; the old table is in `/var/lib/vmsitter/partitions-before.txt` |
@@ -207,7 +218,7 @@ Do not edit files in `/var/lib/vmsitter/` and do not use `virsh` or LVM commands
 
 ## Inside the VM
 
-A normal Ubuntu with internet; you may do what you like with it. `vms` works for two things only, and asks the host for them:
+A normal Ubuntu Desktop with internet. You are `agent`, `sudo` asks no password, and you may do what you like with it. `vms` works for two things only, and asks the host for them:
 
 - `vms snapshot "reason"`: save the whole disk before something risky. The two-snapshot rule holds, so it replaces the oldest one. At most 5 in 10 minutes.
 - `vms stats [--csv]`: how the VM is doing, as the host sees it.

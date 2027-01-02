@@ -41,6 +41,8 @@ device-mapper-dmeventd
 thin-provisioning-tools
 socat
 xorriso
+qemu-hw-display-virtio-vga
+gpgv
 
 # Firmware of network cards.
 linux-firmware-3com

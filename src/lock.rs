@@ -50,5 +50,6 @@ pub fn lock() -> Result<Lock> {
             return Err(error).with_context(|| format!("cannot lock {PATH}"));
         }
     }
+    crate::progress::clear();
     Ok(Lock { _file: file })
 }

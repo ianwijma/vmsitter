@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::IsTerminal;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,8 +16,12 @@ use crate::run::run;
 pub const KEY: &str = "/etc/vmsitter/vm_key";
 /// The number of the VM on the direct line.
 pub const CID: u32 = 3;
+/// There when the VM has Ubuntu Desktop, whose login is `agent`. A VM with
+/// Ubuntu Server from an earlier version has no such user.
+pub const DESKTOP: &str = "/var/lib/vmsitter/desktop";
 
-fn args() -> Vec<String> {
+/// `root` is what the host itself works as.
+fn args(user: &str) -> Vec<String> {
     // The line ends inside this machine, so there is no host key to check. A
     // wiped VM has a new one.
     [
@@ -38,7 +43,7 @@ fn args() -> Vec<String> {
         "ConnectTimeout=10",
         "-o",
         "ServerAliveInterval=15",
-        "root@vmsitter",
+        &format!("{user}@vmsitter"),
     ]
     .map(String::from)
     .to_vec()
@@ -47,7 +52,7 @@ fn args() -> Vec<String> {
 /// Runs one command in the VM, without asking anything.
 pub fn in_vm(command: &str, limit: Duration) -> Result<String> {
     let mut all = vec!["-o".to_string(), "BatchMode=yes".to_string()];
-    all.extend(args());
+    all.extend(args("root"));
     all.push(command.to_string());
     let all: Vec<&str> = all.iter().map(String::as_str).collect();
     run("ssh", &all, limit)
@@ -77,7 +82,7 @@ pub fn answers() -> bool {
 pub fn feed(script: &str, input: File, limit: Duration) -> Result<()> {
     let mut child = Command::new("ssh")
         .args(["-o", "BatchMode=yes"])
-        .args(args())
+        .args(args("root"))
         .arg(script)
         .stdin(input)
         .stdout(Stdio::null())
@@ -104,7 +109,12 @@ pub fn feed(script: &str, input: File, limit: Duration) -> Result<()> {
 /// A login by a person or an agent, so it has no time limit.
 pub fn ssh() -> Result<()> {
     let mut ssh = Command::new("ssh");
-    ssh.args(args());
+    let user = if Path::new(DESKTOP).exists() {
+        "agent"
+    } else {
+        "root"
+    };
+    ssh.args(args(user));
     // Commands from a pipe: without this they come after Ubuntu's welcome text.
     if !std::io::stdin().is_terminal() {
         ssh.arg("bash -l");
