@@ -6,12 +6,15 @@
 Needs /dev/kvm, qemu-system-x86_64, OVMF, docker, ssh-keygen, and the saved one-disk
 machines of tests/machine/machine.sh (`up --one-disk mbr` and `gpt`, once).
 
+Only one test machine runs at a time, of at most 6 GB, and it does not start when
+less than 1.5 GB of memory would stay free.
+
 Everything is under ~/.cache/vmsitter-iso (or $VMSITTER_ISO_CACHE): test/ is made
 again each time, pictures/ has the screens. Disk commands only run inside the test
 machines. Docker only handles the files on the stick's own drive, with mtools.
 """
 
-import concurrent.futures
+import fcntl
 import hashlib
 import os
 import shutil
@@ -43,6 +46,43 @@ def by_id(disk):
     return f"/dev/disk/by-id/ata-{disk[0].replace(' ', '_')}_{disk[1]}"
 
 
+# One test machine at a time on a computer, of at most 6 GB, and never one that would
+# leave less than 1.5 GB free. In MiB.
+MOST = 6144
+SPARE = 1536
+MACHINE_LOCK = Path.home() / ".cache/vmsitter-test-machine.lock"
+
+
+def available():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) // 1024
+    raise RuntimeError("cannot read how much memory is free")
+
+
+def reserve(memory, lock=MACHINE_LOCK, free=None):
+    """The lock of the one test machine, as an open file. QEMU gets it too, so it is
+    held for as long as the machine runs, also when this script is gone."""
+    if memory > MOST:
+        raise RuntimeError(f"a test machine gets at most {MOST} MiB, not {memory}")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    held = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("another test machine runs on this computer. One at a time") from None
+        free = available() if free is None else free
+        if free - memory < SPARE:
+            raise RuntimeError(
+                f"{free} MiB of memory is free: a machine of {memory} MiB would leave less than {SPARE}"
+            )
+    except BaseException:
+        os.close(held)
+        raise
+    return held
+
+
 class Machine:
     def __init__(
         self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None,
@@ -64,7 +104,7 @@ class Machine:
             nic += f",hostfwd=tcp:127.0.0.1:{ssh_port}-:22"
         command = [
             "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-machine", "q35",
-            "-smp", str(cpus), "-m", str(memory), "-display", "none", "-vga", "std",
+            "-smp", str(min(cpus, os.cpu_count() or 1)), "-m", str(memory), "-display", "none", "-vga", "std",
             "-device", "qemu-xhci,addr=0x5",
             "-monitor", f"unix:{monitor},server=on,wait=off",
             "-serial", f"file:{self.serial}",
@@ -98,7 +138,8 @@ class Machine:
         if kernel:
             command += ["-kernel", str(kernel[0]), "-initrd", str(kernel[1]), "-append", kernel[2]]
         command += extra
-        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+        self.lock = reserve(memory)
+        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, pass_fds=[self.lock])
         self.monitor = socket.socket(socket.AF_UNIX)
         for _ in range(100):
             try:
@@ -197,6 +238,9 @@ class Machine:
     def close(self):
         self.process.kill()
         self.process.wait()
+        if self.lock is not None:
+            os.close(self.lock)
+            self.lock = None
 
 
 def fingerprint(path):
@@ -583,17 +627,14 @@ def main():
         shutil.rmtree(TEST / name, ignore_errors=True)
 
     failed = []
-    # Each machine takes 4 GB.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        running = {pool.submit(TRIES[name][0], TRIES[name][1]): name for name in names}
-        for done in concurrent.futures.as_completed(running):
-            name = running[done]
-            try:
-                done.result()
-                print(f"ok    {name}", flush=True)
-            except Exception as error:
-                failed.append(name)
-                print(f"FAIL  {name}: {error}", flush=True)
+    # One machine at a time: see `reserve`.
+    for name in names:
+        try:
+            TRIES[name][0](TRIES[name][1])
+            print(f"ok    {name}", flush=True)
+        except Exception as error:
+            failed.append(name)
+            print(f"FAIL  {name}: {error}", flush=True)
     print(f"Pictures: {PICTURES}")
     sys.exit(1 if failed else 0)
 

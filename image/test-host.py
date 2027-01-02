@@ -3,10 +3,11 @@
 
     image/test-host.py [name ...]    all tries, or only the named ones
 
-Needs what test.py needs, and dist/vmsitter-<version>.iso. The desktop tries need
-10 GB of memory each and internet, and run one at a time. desktop-uefi copies the
-ISO of Ubuntu Desktop from $VMSITTER_UBUNTU (or ~/.cache/vmsitter-ubuntu-desktop),
-desktop-bios downloads it and has its plug pulled during the download.
+Needs what test.py needs, and dist/vmsitter-<version>.iso. One test machine runs at a
+time (test.py has the limits). The desktop tries need about 7 GB of free memory, 40 GB
+of disk and internet. desktop-uefi copies the ISO of Ubuntu Desktop from
+$VMSITTER_UBUNTU (or ~/.cache/vmsitter-ubuntu-desktop), desktop-bios downloads it and
+has its plug pulled during the download.
 
 Under ~/.cache/vmsitter-iso (or $VMSITTER_ISO_CACHE): test-host/ is made again each
 time, pictures/host-<time>/<try>/ (or $VMSITTER_RUN instead of host-<time>) has the
@@ -17,7 +18,6 @@ The installer only runs inside the test machines. The only SSH key that goes int
 them is made here and thrown away.
 """
 
-import concurrent.futures
 import os
 import re
 import socket
@@ -72,6 +72,11 @@ def free_port():
         return probe.getsockname()[1]
 
 
+def desktop_memory():
+    """As much as a test machine may have here, for a VM with a desktop in it."""
+    return min(t.MOST, max(4096, t.available() - t.SPARE - 256))
+
+
 class Try:
     """One try: its folder, its pictures, and the machine that runs now."""
 
@@ -94,6 +99,9 @@ class Try:
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", self.key], check=True)
         self.stop = threading.Event()
         self.watchers = []
+        # The one SSH connection that all commands go through.
+        self.control = self.folder / "ctl"
+        self.connecting = threading.Lock()
 
     # Disks and the stick.
 
@@ -151,6 +159,7 @@ class Try:
         for watcher in self.watchers:
             watcher.join(30)
         self.watchers = []
+        self.disconnect()
 
     # Pictures.
 
@@ -224,13 +233,37 @@ class Try:
 
     # Inside the host.
 
-    def ssh(self, command, text=True, timeout=60):
-        arguments = [
+    def ssh_command(self, *more):
+        """`ssh` with only the throwaway key, through the shared connection."""
+        return [
             "ssh", "-F", "/dev/null", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
             "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
             "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5",
-            "-i", str(self.key), "-p", str(self.port), "root@127.0.0.1", command,
+            "-o", f"ControlPath={self.control}", "-i", str(self.key), "-p", str(self.port), *more,
         ]
+
+    def connect(self):
+        """Opens the shared connection, if it is not there. Without one, each command
+        makes its own, so a failure here does not matter."""
+        with self.connecting:
+            if self.control.exists():
+                return
+            master = self.ssh_command("-o", "ControlPersist=120", "-M", "-N", "-f", "root@127.0.0.1")
+            quiet = subprocess.DEVNULL
+            try:
+                subprocess.run(master, stdin=quiet, stdout=quiet, stderr=quiet, timeout=15)
+            except subprocess.TimeoutExpired:
+                pass
+
+    def disconnect(self):
+        if self.control.exists():
+            quiet = subprocess.DEVNULL
+            subprocess.run(self.ssh_command("-O", "exit", "root@127.0.0.1"), stdout=quiet, stderr=quiet)
+            self.control.unlink(missing_ok=True)
+
+    def ssh(self, command, text=True, timeout=60):
+        self.connect()
+        arguments = self.ssh_command("root@127.0.0.1", command)
         try:
             return subprocess.run(arguments, capture_output=True, text=text, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -374,7 +407,9 @@ def wait_setup_runs(attempt):
 
 def copy_ubuntu(attempt):
     """Puts the ISO of Ubuntu Desktop in the host, so that it is not downloaded."""
-    iso = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))[-1]
+    found = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))
+    expect_quietly(attempt, f"the ISO of Ubuntu Desktop is in {UBUNTU} (or set VMSITTER_UBUNTU)", found)
+    iso = found[-1]
     # Not before: a cut while setup makes the VM's disk needs a person.
     end = time.time() + 600
     while "Downloading" not in attempt.ssh("cat /run/vmsitter/progress").stdout:
@@ -387,19 +422,12 @@ def copy_ubuntu(attempt):
     )
     expect(attempt, f"setup is stopped for the copy ({done.returncode}: {done.stdout} {done.stderr})", "ready" in done.stdout)
     with open(iso, "rb") as file:
-        subprocess.run(
-            [
-                "ssh", "-F", "/dev/null", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
-                "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-                "-o", "LogLevel=ERROR", "-i", str(attempt.key), "-p", str(attempt.port), "root@127.0.0.1",
-                f"cat >/var/lib/vmsitter/images/{iso.name}",
-            ],
-            stdin=file, check=True,
-        )
+        command = attempt.ssh_command("root@127.0.0.1", f"cat >/var/lib/vmsitter/images/{iso.name}")
+        subprocess.run(command, stdin=file, check=True)
     attempt.ssh("rc-service -q vmsitter-first zap; rc-service -q vmsitter-first start")
 
 
-def to_desktop(attempt, limit=6000, on_download=None):
+def to_desktop(attempt, limit=9000, on_download=None):
     """Waits for `vms status` to say running, with a picture at each step of setup."""
     end = time.time() + limit
     last = ""
@@ -474,7 +502,7 @@ def desktop_uefi(attempt):
     """By hand on UEFI, two disks in the other order, all the way to the desktop."""
     stick, data, target = attempt.stick(), attempt.data(), attempt.empty()
     before_data = t.fingerprint(data)
-    machine = attempt.start("uefi", stick, [(t.ROCKET, target), (DATA, data)], memory=10240, cpus=8)
+    machine = attempt.start("uefi", stick, [(t.ROCKET, target), (DATA, data)], memory=desktop_memory(), cpus=8)
     machine.menu()
     menu = machine.screen()
     to_check_screen(attempt, password=False)
@@ -494,7 +522,7 @@ def desktop_bios(attempt):
     settings = f'unattended = true\ndisk = "{t.by_id(t.ROCKET)}"\nhost_name = "otter"\n'
     stick = attempt.stick(settings)
     disks = [(t.ROCKET, target)]
-    attempt.start("bios", stick, disks, memory=10240, cpus=8)
+    attempt.start("bios", stick, disks, memory=desktop_memory(), cpus=8)
     time.sleep(5)
     attempt.moment("stick-menu")
     watch_install(attempt)
@@ -507,10 +535,18 @@ def desktop_bios(attempt):
             done = attempt.ssh("cat /var/lib/vmsitter/images/*.part | wc -c")
             return int(done.stdout or 0)
 
+        # How large the whole file is, as the server says.
+        length = attempt.ssh(
+            "f=$(basename /var/lib/vmsitter/images/*.part .part); "
+            "wget --spider -S -T 60 https://releases.ubuntu.com/26.04/$f 2>&1 | grep -i content-length | tail -n 1",
+            timeout=90,
+        ).stdout.split()
+        expect_quietly(attempt, "the server says how large the ISO is", length)
+        total = int(length[-1])
         before = size()
         attempt.moment("plug-pulled-during-the-download")
         attempt.close()
-        attempt.start("bios", stick, disks, memory=10240, cpus=8)
+        attempt.start("bios", stick, disks, memory=desktop_memory(), cpus=8)
         time.sleep(5)
         attempt.moment("power-back-stick-menu")
         attempt.wait_ssh()
@@ -523,7 +559,6 @@ def desktop_bios(attempt):
             time.sleep(2)
         say(f"{attempt.name}: ok, the setup goes on by itself")
         attempt.moment("download-goes-on")
-        total = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))[-1].stat().st_size
         say(f"{attempt.name}: {before} bytes before the cut, {kept} after it, then {found[1]}%")
         expect(attempt, "the download goes on where the disk was", kept > 0 and int(found[1]) >= kept * 100 // total)
 
@@ -780,11 +815,8 @@ def main():
         sys.exit(f"no try {', '.join(unknown)}. There are: {', '.join(TRIES)}")
     WORK.mkdir(parents=True, exist_ok=True)
     (t.TEST).mkdir(parents=True, exist_ok=True)
-    # Two small machines of 4 GB at a time. A desktop one of 10 GB runs alone.
-    large = [name for name in names if name.startswith("desktop")]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(run, [name for name in names if name not in large]))
-    results += [run(name) for name in large]
+    # One after the other: only one test machine at a time.
+    results = [run(name) for name in names]
     say(f"Pictures: {RUN}")
     sys.exit(0 if all(results) else 1)
 
