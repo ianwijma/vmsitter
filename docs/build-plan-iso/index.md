@@ -14,7 +14,7 @@ This page is for the leader agent and for every thread it starts. It comes after
 | 21 | The stick | 3, 6 | Merged | The ISO starts, and finds a key that you put on the stick |
 | 22 | The installer steps | 3 | Merged | You walk through the steps, and the right settings come out |
 | 23 | Ubuntu Desktop | 12 | Merged | The VM starts straight to the desktop |
-| 24 | Install the host | 12, 20, 21, 22 | Busy | From the stick to a working `vms status` |
+| 24 | Install the host | 12, 20, 21, 22 | Busy: tests wait for the temporary machine | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
 | 26 | The login screen | 5, 9 | Open | A monitor on the host shows both addresses |
 | 27 | Build and release the ISO | 23, 24 | Open | A tag gives a tested ISO in the draft release |
@@ -28,7 +28,7 @@ This page is for the leader agent and for every thread it starts. It comes after
 
 1. **Work as in the build plan of the MVP**, sections 2 and 3: the same way to start, review and merge, and the same rules for every thread. First message: "Do thread N from `docs/build-plan-iso/index.md`. Read section 3 there, and sections 3 and 4 of `docs/build-plan/index.md` first."
 2. **The MVP goes first.** These threads only use a machine that no MVP thread is waiting for.
-3. **Only on the machine with KVM, one thread at a time.** The owner sees all work on the ISO as risky. So nothing of threads 20 to 28 runs on another machine, also not the screens. Exceptions: the temporary machine for the full test of 24, and the builds on GitHub in 27.
+3. **Only on the machine with KVM, one thread at a time.** The owner sees all work on the ISO as risky. So nothing of threads 20 to 28 runs on another machine, also not the screens. Exceptions: the temporary machine for the tests, and the builds on GitHub in 27. **Changed on 2027-01-02:** that machine crashed while three test machines ran on it. The owner moved all remaining tests to the temporary machine. Code and builds stay where they were. One test machine at a time.
 4. **Nothing starts before the owner's snapshot of that machine is made.** Then finish 22, and go on with 20, 21, 23, 24, 25, 26, 27. Does the real box have one disk? Then 20 goes first.
 5. **Thread 13 needs 20 too, if its box has one disk.** Setup now only takes a whole, empty disk.
 6. **Keep the Status column up to date:** Open, Busy, In review, Merged, Stuck. Only the leader edits this page.
