@@ -13,8 +13,8 @@ This page is for the leader agent and for every thread it starts. It comes after
 | 20 | Room next to Alpine | 3 | Merged | `vms setup` uses the empty part of a disk that Alpine is on |
 | 21 | The stick | 3, 6 | Merged | The ISO starts, and finds a key that you put on the stick |
 | 22 | The installer steps | 3 | Merged | You walk through the steps, and the right settings come out |
-| 23 | Ubuntu Desktop | 12 | Busy | The VM starts straight to the desktop |
-| 24 | Install the host | 12, 20, 21, 22 | Open | From the stick to a working `vms status` |
+| 23 | Ubuntu Desktop | 12 | In review | The VM starts straight to the desktop |
+| 24 | Install the host | 12, 20, 21, 22 | Busy | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
 | 26 | The login screen | 5, 9 | Open | A monitor on the host shows both addresses |
 | 27 | Build and release the ISO | 23, 24 | Open | A tag gives a tested ISO in the draft release |
@@ -161,6 +161,7 @@ The agreements below come on top of section 4 in the build plan of the MVP.
   - SSH with keys only. The password is for the keyboard only. None chosen? Then root's password is locked.
   - Restart. At the first start a service runs `vms setup --yes` until it has worked once.
   - Alpine's package source is set to the internet for later updates.
+  - From 23: setup makes a desktop now. It needs 4 GB of memory, 7 GB of room on the host and the internet, and takes 30 to 60 minutes in a test machine. `machine.sh` has `--memory` for that. Where it is, is in `/run/vmsitter/progress`.
 - **Test:** only the chosen disk is touched.
 - **Done when:** an empty test machine with one disk goes from the stick to `vms status` "running", without a keyboard. The plug pulled during the download: it goes on by itself.
 
@@ -173,6 +174,7 @@ The agreements below come on top of section 4 in the build plan of the MVP.
   - Each tool is a small function with its official way to install. One retry. A failed tool does not stop the others, and goes into `attention/tools`.
   - The note goes to `/etc/claude-code/CLAUDE.md`, and for Codex into `/etc/codex/managed_config.toml`. At most 15 lines.
   - The limits: `kernel.apparmor_restrict_unprivileged_userns = 0`, more `fs.inotify` watches, more open files, and `/tmp` on the disk.
+  - From 23: the call goes at the comment in `create::make_vm`. Ubuntu's pop-up "178 updates available" still shows over the desktop: switch it off in `guest/finish.sh`, with a picture. And `docs/plan/iso.md` still says that a wipe takes 10 to 15 minutes.
 - **Done when:** all twelve tools install, Chrome starts with its sandbox, and Claude Code knows without being told that it may use `sudo`.
 - **Watch out:** if you copy code from T3OS, keep its MIT licence text with it.
 
