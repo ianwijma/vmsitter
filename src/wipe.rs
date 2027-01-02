@@ -42,7 +42,7 @@ fn offer() -> Result<()> {
         println!("  - snapshot {line}");
     }
     println!("Then a fresh Ubuntu Desktop is made, with the same names and keys.");
-    println!("Its login is `agent`. It takes 10 to 30 minutes.");
+    println!("Its login is `agent`. It takes 10 to 40 minutes.");
 
     let mut random = [0; 3];
     File::open("/dev/urandom")

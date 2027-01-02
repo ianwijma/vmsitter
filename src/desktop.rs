@@ -358,7 +358,7 @@ pub fn install(iso: &str, machine: &Machine) -> Result<()> {
     let xml = format!("{WORK}/vm.xml");
     fs::write(&xml, domain(machine, iso, &seed)?).with_context(|| format!("cannot write {xml}"))?;
     let _ = fs::remove_file(LOG);
-    let _progress = progress::step("Installing Ubuntu, this takes 10 to 30 minutes");
+    let _progress = progress::step("Installing Ubuntu, this takes 10 to 40 minutes");
     // Not defined: it is gone when it switches off.
     virsh(&["create", &xml])?;
     let watched = watch();
@@ -475,11 +475,11 @@ pub fn check(machine: &Machine) -> Result<()> {
 fn answers(machine: &Machine) -> Result<Value> {
     let settings = machine.settings;
     let time_zone = match settings.time_zone.as_deref() {
-        // Found through the internet.
-        None | Some("") => "geoip",
+        // Ubuntu's own `geoip` answer stays on UTC with our apt settings.
+        None | Some("") => found_time_zone().unwrap_or_else(|| "Etc/UTC".to_string()),
         Some(zone) => {
             crate::installer::check_time_zone(zone)?;
-            zone
+            zone.to_string()
         }
     };
     let mut answers = json!({
@@ -548,6 +548,19 @@ fn network(settings: &Settings, mac: &str) -> Result<Option<Value>> {
             "nameservers": { "addresses": [dns] },
         }},
     })))
+}
+
+/// Where the machine is, as Ubuntu sees it from the internet.
+fn found_time_zone() -> Option<String> {
+    let url = "https://geoip.ubuntu.com/lookup";
+    let answer = run("wget", &["-q", "-T", "15", "-O", "-", url], SHORT).ok()?;
+    let zone = answer
+        .split_once("<TimeZone>")?
+        .1
+        .split_once("</TimeZone>")?
+        .0;
+    crate::installer::check_time_zone(zone).ok()?;
+    Some(zone.to_string())
 }
 
 /// The gateway of the host.
@@ -660,7 +673,11 @@ mod tests {
 
     #[test]
     fn a_name_cannot_leave_its_place() {
-        let settings = Settings::default();
+        // A time zone, so that the test needs no internet.
+        let settings = Settings {
+            time_zone: Some("Etc/UTC".to_string()),
+            ..Settings::default()
+        };
         let machine = Machine {
             settings: &settings,
             name: "x\", \"late-commands\": [\"evil\"], \"a\": \"\n- y",
