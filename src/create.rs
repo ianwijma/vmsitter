@@ -436,8 +436,10 @@ fn wait_until_it_answers() -> Result<()> {
         }
         thread::sleep(Duration::from_secs(5));
     }
-    // Ends with an error when the first start had one.
-    let first_start = "! command -v cloud-init >/dev/null || cloud-init status --wait --long";
+    // Ends with an error when the first start had one. Only 1 is that: 2 is a
+    // warning, and the Desktop has those.
+    let first_start = "! command -v cloud-init >/dev/null || \
+                       { cloud-init status --wait --long >/dev/null; [ $? != 1 ]; }";
     if let Err(error) = ssh::in_vm(first_start, left()) {
         println!("The first start of the VM reported a problem: {error:#}");
     }
