@@ -223,3 +223,4 @@ The leader does these on a fresh test machine, with what is on `develop`.
 | Signatures, before anyone else installs it. Also for the ISO | Thread 16 there |
 | A host that runs from memory | [Issue 5](https://github.com/ianwijma/vmsitter/issues/5) |
 | Setup in a browser | [Issue 8](https://github.com/ianwijma/vmsitter/issues/8) |
+| The Ubuntu ISO on the stick, so an install does not download 6 GB. Asked for by the owner. The drive `VMSITTER` is too small for it (64 MB), and FAT32 holds no file above 4 GB. Our download cannot include it: GitHub allows 2 GB per file. So it is something you add to the stick yourself. The installer checks it against Ubuntu's signed checksum and copies it to the host, where `desktop::iso` already uses an ISO that is there. Without one, or with a damaged one, it downloads as now | No thread yet |
