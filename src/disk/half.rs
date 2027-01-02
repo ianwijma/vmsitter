@@ -7,13 +7,14 @@
 //! before. A whole disk is never cleared.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Seek, SeekFrom, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
 use super::room::BY_UUID;
-use super::{GROUP, LONG, MAKING, SHORT, System, is_blank};
+use super::{EXCLUSIVE, GROUP, LONG, MAKING, SHORT, System, is_blank};
 use crate::run::run;
 use crate::{create, lock};
 
@@ -110,8 +111,10 @@ struct Found {
     group_on: Vec<String>,
     /// Name and bytes of every volume in that group.
     volumes: Vec<(String, u64)>,
-    /// Nothing that `blkid` knows is on the partition.
-    unknown: bool,
+    /// Only while clearing: the number in LVM's label, read from the partition.
+    label: Option<String>,
+    /// Only while clearing: something is on top of the partition, such as encryption.
+    held: bool,
 }
 
 /// LVM's own leftovers of making the pool are at most as large as the notes of the
@@ -123,9 +126,13 @@ fn is_ours(mark: &Mark, wanted: &str, found: &Found) -> bool {
     if mark.fixed.is_empty() || mark.fixed != wanted || mark.sectors != found.sectors {
         return false;
     }
+    if mark.clearing {
+        // Half emptied by us. LVM's label goes last, so until then our number is there.
+        let number = mark.number.replace('-', "");
+        return !found.held && found.label.as_deref() == Some(number.as_str());
+    }
     let Some((number, group)) = &found.volume else {
-        // Half emptied by us.
-        return mark.clearing && found.unknown;
+        return false;
     };
     mark.number == *number
         && (group.is_empty() || group == GROUP)
@@ -139,6 +146,44 @@ fn is_ours(mark: &Mark, wanted: &str, found: &Found) -> bool {
 
 fn words(line: &str) -> Vec<String> {
     line.trim().split(',').map(String::from).collect()
+}
+
+/// The number in the label of LVM's physical volume, which is in one of the first
+/// four sectors. `start` is the start of the partition.
+fn label_number(start: &[u8]) -> Option<String> {
+    let (sectors, _) = start.as_chunks::<512>();
+    sectors.iter().take(4).find_map(|sector| {
+        if !sector.starts_with(b"LABELONE") {
+            return None;
+        }
+        let at = u32::from_le_bytes(sector[20..24].try_into().ok()?) as usize;
+        let number = sector.get(at..at.checked_add(32)?)?;
+        String::from_utf8(number.to_vec()).ok()
+    })
+}
+
+/// Reads only what is on the partition itself. LVM is not asked: it may not make
+/// sense of a half emptied one.
+fn look_while_clearing(system: &System, name: &str) -> Result<Found> {
+    let device = system.dev.join(name).to_string_lossy().into_owned();
+    let mut start = vec![0; 2048];
+    File::open(&device)
+        .and_then(|mut file| file.read_exact(&mut start))
+        .with_context(|| format!("cannot read {device}"))?;
+    let holders = system.sys.join(name).join("holders");
+    let held = fs::read_dir(&holders)
+        .with_context(|| format!("cannot look at {}", holders.display()))?
+        .next()
+        .is_some();
+    Ok(Found {
+        sectors: system.number(name, "size")?,
+        device,
+        volume: None,
+        group_on: Vec::new(),
+        volumes: Vec::new(),
+        label: label_number(&start),
+        held,
+    })
 }
 
 fn look(system: &System, name: &str) -> Result<Found> {
@@ -189,29 +234,34 @@ fn look(system: &System, name: &str) -> Result<Found> {
             }
         }
     }
-    // It fails when there is nothing it knows.
-    let unknown = run("blkid", &[&device], SHORT).is_err();
     Ok(Found {
-        unknown,
         sectors: system.number(name, "size")?,
         device,
         volume,
         group_on,
         volumes,
+        label: None,
+        held: false,
     })
 }
 
-/// Zeros over the start and the end of our own unfinished pool.
+/// Zeros over the start and the end of our own unfinished pool. LVM's label, in the
+/// first 4 KiB, goes last and in one write: a cut leaves our number there, or an
+/// empty partition. Fails while something else uses the partition.
 fn empty(device: &str) -> Result<()> {
     let mut file = OpenOptions::new()
         .write(true)
+        .custom_flags(EXCLUSIVE)
         .open(device)
         .with_context(|| format!("cannot open {device}"))?;
     let size = file.seek(SeekFrom::End(0))?;
-    for (from, to) in [(size - MIB, size), (0, MIB)] {
-        file.seek(SeekFrom::Start(from))?;
-        file.write_all(&vec![0; (to - from) as usize])
-            .and_then(|()| file.sync_all())
+    for parts in [&[(size - MIB, size), (4096, MIB)][..], &[(0, 4096)]] {
+        for &(from, to) in parts {
+            file.seek(SeekFrom::Start(from))?;
+            file.write_all(&vec![0; (to - from) as usize])
+                .with_context(|| format!("cannot write to {device}"))?;
+        }
+        file.sync_all()
             .with_context(|| format!("cannot write to {device}"))?;
     }
     Ok(())
@@ -248,7 +298,11 @@ pub fn clear_half_made(wanted: Option<&str>) -> Result<()> {
     if system.mounted(&name)?.is_some() || system.is_swap(&name) {
         return Ok(());
     }
-    let found = look(&system, &name)?;
+    let found = if mark.clearing {
+        look_while_clearing(&system, &name)?
+    } else {
+        look(&system, &name)?
+    };
     if !is_ours(&mark, wanted.unwrap_or_default(), &found) {
         return Ok(());
     }
@@ -292,7 +346,8 @@ mod tests {
             volume: Some(("ours".into(), GROUP.into())),
             group_on: vec!["/dev/vmsitter-test3".into()],
             volumes: volumes.iter().map(|&(n, s)| (n.into(), s)).collect(),
-            unknown: false,
+            label: None,
+            held: false,
         }
     }
 
@@ -318,18 +373,24 @@ mod tests {
             &found(&[("lvol0", 100_000_000_000)])
         ));
 
-        // Half emptied by us, and only then.
-        let mut half = found(&[]);
-        half.volume = None;
-        half.group_on.clear();
-        half.unknown = true;
-        assert!(!is_ours(&mark(), FIXED, &half));
+        // Half emptied by us: only with our number still in the label, and nothing
+        // on top.
         let clearing = Mark {
             clearing: true,
             ..mark()
         };
+        let mut half = found(&[]);
+        half.volume = None;
+        half.group_on.clear();
+        half.label = Some("ours".into());
+        assert!(!is_ours(&mark(), FIXED, &half));
         assert!(is_ours(&clearing, FIXED, &half));
-        half.unknown = false;
+        half.held = true;
+        assert!(!is_ours(&clearing, FIXED, &half));
+        half.held = false;
+        half.label = Some("theirs".into());
+        assert!(!is_ours(&clearing, FIXED, &half));
+        half.label = None;
         assert!(!is_ours(&clearing, FIXED, &half));
 
         let refused = |change: fn(&mut Found)| {
@@ -352,6 +413,22 @@ mod tests {
             ..mark()
         };
         assert!(!is_ours(&whole, "", &found(&[])));
+    }
+
+    #[test]
+    fn the_number_is_read_from_the_label() {
+        let mut start = vec![0; 2048];
+        assert_eq!(label_number(&start), None);
+        // As LVM writes it: in the second sector, the number 32 bytes in.
+        start[512..520].copy_from_slice(b"LABELONE");
+        start[532..536].copy_from_slice(&32u32.to_le_bytes());
+        start[544..576].copy_from_slice(b"0123456789abcdef0123456789abcdef");
+        assert_eq!(
+            label_number(&start).as_deref(),
+            Some("0123456789abcdef0123456789abcdef")
+        );
+        start[532..536].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(label_number(&start), None);
     }
 
     #[test]
