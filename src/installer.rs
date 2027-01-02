@@ -16,7 +16,7 @@ use anyhow::{Context, Result, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 use crate::disk::{self, Disk, System};
-use crate::install_host::{check_from_iso, install_host};
+use crate::install_host::{self, Seen, check_from_iso, install_host};
 use crate::run::run;
 use crate::settings::Settings;
 
@@ -32,6 +32,11 @@ const DEFAULT_NAME: &str = "vmsitter";
 /// Nothing we read from the stick is larger.
 const LARGEST_FILE: u64 = 64 * 1024;
 const SHORT: Duration = Duration::from_secs(30);
+/// The mark of a host on a disk, in what `blkid` says.
+const HOST_LABEL: &str = "LABEL=\"vmsitter-host\"";
+/// What a disk holds, when it has a host, and when installing one was cut off.
+const A_HOST: &str = "with vmsitter";
+const UNFINISHED_INSTALL: &str = "with an install of vmsitter that did not finish";
 
 struct Tool {
     name: &'static str,
@@ -73,6 +78,8 @@ struct Target {
     /// For people: `with Windows`, `empty`, ...
     holds: String,
     empty: bool,
+    /// What it was when it was offered. The write checks it is still that disk.
+    seen: Seen,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -135,7 +142,7 @@ pub fn install(only_try: bool, folders: &[PathBuf]) -> Result<()> {
         print!("{}", toml::to_string(&settings)?);
         return Ok(());
     }
-    install_host(&settings, &target.disk, password)
+    install_host(&settings, &target.disk, &target.seen, password)
 }
 
 // The stick.
@@ -392,6 +399,11 @@ fn targets(only_try: bool) -> Result<Vec<Target>> {
             others.push(format!("{} is in use", disk.path));
             continue;
         }
+        // Our own stick, or another one. Never a disk to install on.
+        if !only_try && install_host::is_stick(&found(&name, &parts)) {
+            others.push(format!("{} is a vmsitter stick", disk.path));
+            continue;
+        }
         if spaces(disk.size).is_empty() {
             others.push(format!("{} is too small", describe(&disk)));
             continue;
@@ -406,7 +418,13 @@ fn targets(only_try: bool) -> Result<Vec<Target>> {
         } else {
             holds(&name, &parts)
         };
-        targets.push(Target { disk, holds, empty });
+        let seen = Seen::of(&disk.path);
+        targets.push(Target {
+            disk,
+            holds,
+            empty,
+            seen,
+        });
     }
 
     if targets.is_empty() {
@@ -419,20 +437,28 @@ fn targets(only_try: bool) -> Result<Vec<Target>> {
     Ok(targets)
 }
 
-/// What is on a disk that is not empty, as far as `blkid` can tell.
-fn holds(name: &str, parts: &[String]) -> String {
+/// What `blkid` finds on a disk and its partitions.
+fn found(name: &str, parts: &[String]) -> String {
     let mut found = String::new();
     for part in std::iter::once(&name.to_string()).chain(parts) {
         // It fails for a part without anything it knows.
         found += &run("blkid", &[&format!("/dev/{part}")], SHORT).unwrap_or_default();
     }
+    found
+}
+
+/// What is on a disk that is not empty, as far as `blkid` can tell.
+fn holds(name: &str, parts: &[String]) -> String {
+    let found = found(name, parts);
     let has = |kind: &str| found.contains(&format!("TYPE=\"{kind}"));
     let windows = has("ntfs") || has("BitLocker");
     let linux = ["ext", "btrfs", "xfs", "LVM2", "crypto_LUKS", "linux_raid"]
         .into_iter()
         .any(has);
-    let system = if found.contains("LABEL=\"vmsitter-host\"") {
+    let system = if found.contains(HOST_LABEL) {
         "vmsitter"
+    } else if found.contains(install_host::UNFINISHED) {
+        return UNFINISHED_INSTALL.to_string();
     } else {
         match (windows, linux) {
             (true, true) => "Windows and Linux",
@@ -474,7 +500,7 @@ fn vm_bytes(disk: u64, host_gb: u64) -> u64 {
 }
 
 /// The choices that leave enough for the VM.
-fn spaces(disk: u64) -> Vec<(u64, &'static str)> {
+pub fn spaces(disk: u64) -> Vec<(u64, &'static str)> {
     SPACES
         .into_iter()
         .filter(|&(gb, _)| vm_bytes(disk, gb) >= SMALLEST_VM)
@@ -677,6 +703,14 @@ fn unattended(stick: &Stick, targets: &[Target]) -> Result<Answers> {
     let Some(wanted) = settings.disk.as_deref().filter(|disk| !disk.is_empty()) else {
         bail!("unattended needs the disk: add disk = \"/dev/...\" to settings.toml");
     };
+    // Names such as `/dev/sda` can point to another disk after a restart.
+    if !wanted.starts_with("/dev/disk/by-id/") {
+        bail!(
+            "unattended: name the disk by its fixed name, /dev/disk/by-id/..., not `{}`. \
+             Nothing was changed",
+            clean(wanted)
+        );
+    }
     let Some(found) = find_disk(targets, wanted) else {
         let list: Vec<String> = targets.iter().map(|t| describe(&t.disk)).collect();
         bail!(
@@ -686,6 +720,14 @@ fn unattended(stick: &Stick, targets: &[Target]) -> Result<Answers> {
         );
     };
     let target = &targets[found];
+    // Also with `erase`: a stick that stays in the machine never installs again.
+    if target.holds == A_HOST {
+        bail!(
+            "unattended: {} has a vmsitter host on it already. Nothing was changed. To \
+             install again, take `unattended` out of settings.toml and answer the steps",
+            describe(&target.disk)
+        );
+    }
     if !target.empty && !settings.erase {
         bail!(
             "unattended: {} is not empty ({}). Nothing was changed. To erase it, add \
@@ -740,26 +782,55 @@ mod tests {
     fn unattended_does_not_erase_without_erase() {
         let targets = [Target {
             disk: Disk {
-                path: "/dev/vmsitter-test".into(),
+                path: "/dev/disk/by-id/vmsitter-test".into(),
                 size: 1000 * GB,
                 model: String::new(),
             },
             holds: "with Windows".into(),
             empty: false,
+            seen: Seen::default(),
         }];
-        let mut stick = Stick {
-            settings: Settings {
-                unattended: true,
-                disk: Some("/dev/vmsitter-test".into()),
-                ..Settings::default()
-            },
-            keys: vec!["ssh-ed25519 AAAA test".into()],
-            warnings: Vec::new(),
-        };
+        let mut stick = stick_for("/dev/disk/by-id/vmsitter-test");
         let refused = unattended(&stick, &targets).err().unwrap().to_string();
         assert!(refused.contains("is not empty"), "{refused}");
 
         stick.settings.erase = true;
         assert!(unattended(&stick, &targets).is_ok());
+    }
+
+    fn stick_for(disk: &str) -> Stick {
+        Stick {
+            settings: Settings {
+                unattended: true,
+                disk: Some(disk.into()),
+                ..Settings::default()
+            },
+            keys: vec!["ssh-ed25519 AAAA test".into()],
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn unattended_takes_a_fixed_name_and_never_a_host() {
+        let mut targets = [Target {
+            disk: Disk {
+                path: "/dev/disk/by-id/vmsitter-test".into(),
+                size: 1000 * GB,
+                model: String::new(),
+            },
+            holds: "empty".into(),
+            empty: true,
+            seen: Seen::default(),
+        }];
+        let stick = stick_for("/dev/sda");
+        let refused = unattended(&stick, &targets).err().unwrap().to_string();
+        assert!(refused.contains("fixed name"), "{refused}");
+
+        targets[0].holds = A_HOST.into();
+        targets[0].empty = false;
+        let mut stick = stick_for("/dev/disk/by-id/vmsitter-test");
+        stick.settings.erase = true;
+        let refused = unattended(&stick, &targets).err().unwrap().to_string();
+        assert!(refused.contains("already"), "{refused}");
     }
 }

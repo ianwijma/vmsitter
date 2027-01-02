@@ -563,7 +563,7 @@ fn network(settings: &Settings, mac: &str) -> Result<Option<Value>> {
 }
 
 /// Where the machine is, as Ubuntu sees it from the internet.
-fn found_time_zone() -> Option<String> {
+pub fn found_time_zone() -> Option<String> {
     let url = "https://geoip.ubuntu.com/lookup";
     let answer = run("wget", &["-q", "-T", "15", "-O", "-", url], SHORT).ok()?;
     let zone = answer

@@ -36,8 +36,11 @@ pub fn status() -> Result<()> {
                 _ => {}
             }
         }
-        // Its definition only comes once Ubuntu is installed.
-        Err(_) if unfinished || setup.is_some() => println!("VM:        not made yet"),
+        // Its definition only comes once Ubuntu is installed, and on a host from the
+        // stick libvirt only once the first setup runs.
+        Err(_) if unfinished || setup.is_some() || !create::is_made() => {
+            println!("VM:        not made yet");
+        }
         Err(error) => println!("VM:        unknown, no answer from libvirt: {error:#}"),
     }
 

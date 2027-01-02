@@ -44,22 +44,34 @@ def by_id(disk):
 
 
 class Machine:
-    def __init__(self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None):
+    def __init__(
+        self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None,
+        memory=4096, cpus=2, ssh_port=None,
+    ):
+        """Without a `stick` the machine starts from its first disk. With `ssh_port`,
+        that port of this computer reaches the machine's SSH."""
         self.name, self.firmware = name, firmware
         self.folder = TEST / name
-        self.folder.mkdir(parents=True)
+        self.folder.mkdir(parents=True, exist_ok=True)
         self.serial = self.folder / "serial.log"
         monitor = self.folder / "monitor.sock"
+        monitor.unlink(missing_ok=True)
+        nic = "user,model=virtio-net-pci"
+        if ssh_port:
+            nic += f",hostfwd=tcp:127.0.0.1:{ssh_port}-:22"
         command = [
             "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-machine", "q35",
-            "-smp", "2", "-m", "4096", "-display", "none", "-vga", "std",
+            "-smp", str(cpus), "-m", str(memory), "-display", "none", "-vga", "std",
             "-device", "qemu-xhci,addr=0x5",
-            "-drive", f"if=none,id=stick,format=raw,file={stick}",
-            "-device", "usb-storage,drive=stick,removable=on,bootindex=1",
             "-monitor", f"unix:{monitor},server=on,wait=off",
             "-serial", f"file:{self.serial}",
-            "-nic", "user,model=virtio-net-pci" if network else "none",
+            "-nic", nic if network else "none",
         ]
+        if stick:
+            command += [
+                "-drive", f"if=none,id=stick,format=raw,file={stick}",
+                "-device", "usb-storage,drive=stick,removable=on,bootindex=1",
+            ]
         for number, (disk, path) in enumerate(disks):
             command += [
                 "-drive", f"if=none,id=d{number},format=raw,file={path}",
@@ -73,7 +85,9 @@ class Machine:
                 "-device", "nvme,drive=n0,serial=ACMENVME,addr=0x4",
             ]
         if firmware == "uefi":
-            shutil.copy(OVMF / "OVMF_VARS_4M.fd", self.folder / "vars.fd")
+            # Kept between two starts of one try, as a real machine keeps its settings.
+            if not (self.folder / "vars.fd").exists():
+                shutil.copy(OVMF / "OVMF_VARS_4M.fd", self.folder / "vars.fd")
             command += [
                 "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF / 'OVMF_CODE_4M.fd'}",
                 "-drive", f"if=pflash,format=raw,file={self.folder / 'vars.fd'}",

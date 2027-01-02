@@ -81,7 +81,8 @@ if ! grep -qw 'vmsitter\.iso=1' /proc/cmdline; then
     cd /root && exec /bin/sh -l
 fi
 
-trap : INT
+# Ignored, and so also by the installer: Ctrl-C must not cut an install in half.
+trap '' INT
 clear
 echo "Starting the vmsitter installer..."
 network
@@ -100,8 +101,14 @@ while :; do
     # image/test.py. A port that does not answer must not hold us up.
     timeout 2 sh -c "echo 'vmsitter installer: ended with $code' >/dev/ttyS0" 2>/dev/null
     echo
+    # It only ends well when the host is installed: restart into it. The stick can
+    # stay in, its menu starts the host.
     if [ "$code" = 0 ]; then
-        echo "The installer ended."
+        echo "The host is installed. Restarting in 15 seconds..."
+        sleep 15
+        sync
+        reboot
+        sleep 60
     else
         echo "The installer stopped. The reason is above."
     fi

@@ -1,0 +1,72 @@
+#!/bin/sh
+# The first start of a host from the stick: runs `vms setup --yes` until it has
+# worked once. Where it is, is in `vms status` and on the screen.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+state=/var/lib/vmsitter
+done_file=$state/first-setup-done
+restarted=$state/first-setup-restarted
+note_file=/run/vmsitter/attention/first-setup
+setup_log=/var/log/vmsitter-setup.log
+
+[ ! -e "$done_file" ] || exit 0
+mkdir -p "$state" /run/vmsitter/attention
+
+# Also on the screen of the host, above the login.
+show() {
+    echo "$(date '+%F %T') $*"
+    printf '\r\nvmsitter: %s\r\n' "$*" 2>/dev/null >/dev/tty1
+}
+note() {
+    echo "$*" >"$note_file"
+    show "$*"
+}
+
+# Each step of setup, once.
+follow() {
+    last=
+    while sleep 5; do
+        now=$(cat /run/vmsitter/progress 2>/dev/null) || continue
+        [ "$now" = "$last" ] || show "$now"
+        last=$now
+    done
+}
+
+if ! ip route | grep -q '^default'; then
+    note "The first setup waits for the network. Plug in a cable."
+    until ip route | grep -q '^default'; do sleep 5; done
+fi
+
+pause=30
+while :; do
+    rm -f "$note_file"
+    show "The first setup runs. It takes 30 to 60 minutes."
+    follow &
+    follower=$!
+    vms setup --yes >"$setup_log" 2>&1
+    code=$?
+    kill "$follower"
+    cat "$setup_log"
+    case $code in
+    0)
+        touch "$done_file"
+        rc-update -q del vmsitter-first default
+        sync
+        show "Ready. Log in over SSH, or see \`vms status\`."
+        exit 0
+        ;;
+    3)
+        # Setup asks for one restart. It gets one, never more.
+        if [ ! -e "$restarted" ]; then
+            touch "$restarted"
+            sync
+            show "Restarting once, then the setup goes on."
+            reboot
+            exit 0
+        fi
+        ;;
+    esac
+    note "The first setup did not finish: $(grep -v '^ *$' "$setup_log" | tail -n 1). It tries again in $pause seconds. See $setup_log"
+    sleep "$pause"
+    pause=$((pause * 2))
+    [ "$pause" -le 600 ] || pause=600
+done

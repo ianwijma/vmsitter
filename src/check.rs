@@ -127,7 +127,8 @@ fn room() -> Result<Item> {
     })
 }
 
-fn virtualization() -> Result<Item> {
+/// Also asked by the installer on the stick, before it erases.
+pub fn virtualization() -> Result<Item> {
     let cpu = fs::read_to_string("/proc/cpuinfo").context("cannot read /proc/cpuinfo")?;
     let can = cpu
         .lines()
@@ -144,7 +145,7 @@ fn virtualization() -> Result<Item> {
     })
 }
 
-fn memory() -> Result<Item> {
+pub fn memory() -> Result<Item> {
     let meminfo = fs::read_to_string("/proc/meminfo").context("cannot read /proc/meminfo")?;
     let mib = meminfo
         .lines()
