@@ -46,7 +46,7 @@ def by_id(disk):
 class Machine:
     def __init__(
         self, name, firmware, stick, disks=(), network=True, kernel=None, nvme=None,
-        memory=4096, cpus=2, ssh_port=None,
+        memory=4096, cpus=2, ssh_port=None, extra=(),
     ):
         """Without a `stick` the machine starts from its first disk. With `ssh_port`,
         that port of this computer reaches the machine's SSH."""
@@ -57,6 +57,9 @@ class Machine:
         monitor = self.folder / "monitor.sock"
         monitor.unlink(missing_ok=True)
         nic = "user,model=virtio-net-pci"
+        # A cable and an address, but nothing outside.
+        if network == "restrict":
+            nic += ",restrict=on"
         if ssh_port:
             nic += f",hostfwd=tcp:127.0.0.1:{ssh_port}-:22"
         command = [
@@ -94,6 +97,7 @@ class Machine:
             ]
         if kernel:
             command += ["-kernel", str(kernel[0]), "-initrd", str(kernel[1]), "-append", kernel[2]]
+        command += extra
         self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL)
         self.monitor = socket.socket(socket.AF_UNIX)
         for _ in range(100):

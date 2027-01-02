@@ -18,7 +18,7 @@ mod network;
 
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::thread;
 use std::time::Duration;
@@ -415,12 +415,27 @@ impl Drop for Mounted {
     }
 }
 
+/// Where the install is: on the screen, and on a serial line if there is one, for a
+/// machine without a screen and for `image/test-host.py`. A port that does not answer
+/// must not hold us up.
+fn step(text: &str) {
+    println!("{text}");
+    // Linux's `O_NONBLOCK` and `O_NOCTTY`.
+    if let Ok(mut port) = OpenOptions::new()
+        .write(true)
+        .custom_flags(0o4000 | 0o400)
+        .open("/dev/ttyS0")
+    {
+        let _ = writeln!(port, "vmsitter installer: {text}\r");
+    }
+}
+
 /// The first write is in here. Nothing calls it but [`install_host`].
 fn write(plan: &Plan) -> Result<()> {
     let disk = plan.disk.as_str();
     fs::create_dir_all("/run/vmsitter").context("cannot make /run/vmsitter")?;
 
-    println!("\n1/5  Erasing {disk} and splitting it...");
+    step(&format!("\n1/5  Erasing {disk} and splitting it..."));
     // The partitions first, so that the label of an old host is gone right away.
     for part in partitions(&plan.name)? {
         // An extended partition only holds other ones.
@@ -454,7 +469,7 @@ fn write(plan: &Plan) -> Result<()> {
         erase(part)?;
     }
 
-    println!("2/5  Installing Alpine...");
+    step("2/5  Installing Alpine...");
     for module in ["ext4", "vfat", "nls_cp437", "nls_iso8859-1", "nls_utf8"] {
         let _ = run("modprobe", &[module], SHORT);
     }
@@ -484,7 +499,7 @@ fn write(plan: &Plan) -> Result<()> {
         device.sync_all()?;
     }
 
-    println!("3/5  Installing the packages for the VM...");
+    step("3/5  Installing the packages for the VM...");
     mounted.mount(&["--bind", "/dev"], format!("{TARGET}/dev"))?;
     mounted.mount(&["-t", "proc", "proc"], format!("{TARGET}/proc"))?;
     let mut args = vec![TARGET];
@@ -496,7 +511,7 @@ fn write(plan: &Plan) -> Result<()> {
         &args,
     )?;
 
-    println!("4/5  Putting in vmsitter, your settings and your keys...");
+    step("4/5  Putting in vmsitter, your settings and your keys...");
     // What `vms setup` will be told, and whether it takes the third partition.
     let _ = run("udevadm", &["settle"], SHORT);
     let fixed = match System::read()?.choose(&vm)? {
@@ -505,7 +520,7 @@ fn write(plan: &Plan) -> Result<()> {
     };
     plan.host.write(Path::new(TARGET), &fixed)?;
 
-    println!("5/5  Finishing...");
+    step("5/5  Finishing...");
     mounted.done()?;
     // Only now is there a host for the stick's menu to start.
     run("e2label", &[&root, LABEL], SHORT)?;
