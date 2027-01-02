@@ -53,6 +53,8 @@ pub fn iso() -> Result<String> {
     if let Some(iso) = stored()? {
         return Ok(iso);
     }
+    // A download that fills the disk would hurt the host.
+    crate::check::room_for_iso()?;
     download()
 }
 
@@ -167,9 +169,19 @@ fn download() -> Result<String> {
             bail!("the Ubuntu download is damaged (wrong checksum). Run setup again");
         }
     }
-    fs::write(format!("{iso}.sha256"), format!("{wanted}\n"))
-        .with_context(|| format!("cannot write {iso}.sha256"))?;
+    // On the disk before the name says it is whole, also if the power fails: a
+    // lost checksum would mean downloading it all again.
+    let sum = format!("{iso}.sha256");
+    fs::write(&sum, format!("{wanted}\n")).with_context(|| format!("cannot write {sum}"))?;
+    for file in [&sum, &part] {
+        File::open(file)
+            .and_then(|file| file.sync_all())
+            .with_context(|| format!("cannot write {file} to the disk"))?;
+    }
     fs::rename(&part, &iso).with_context(|| format!("cannot make {iso}"))?;
+    File::open(IMAGES)
+        .and_then(|folder| folder.sync_all())
+        .with_context(|| format!("cannot write {IMAGES} to the disk"))?;
     Ok(iso)
 }
 

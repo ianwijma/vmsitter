@@ -72,6 +72,15 @@ pub fn machine() -> Result<Vec<Item>> {
     Ok(vec![virtualization()?, memory()?, network()?, room()?])
 }
 
+/// Fails when there is no room to download the ISO.
+pub fn room_for_iso() -> Result<()> {
+    let room = room()?;
+    if matches!(room.level, Level::Stop) {
+        bail!(room.text);
+    }
+    Ok(())
+}
+
 /// The host keeps the ISO of Ubuntu Desktop, also for a wipe.
 fn room() -> Result<Item> {
     let needed = desktop::room_needed_kib();

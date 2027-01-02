@@ -282,6 +282,15 @@ fn create(settings: &Settings) -> Result<()> {
     fs::write(XML, domain(&plan)?).with_context(|| format!("cannot write {XML}"))?;
     virsh(&["define", XML])?;
     fs::remove_file(CREATING).with_context(|| format!("cannot remove {CREATING}"))?;
+    // What an earlier version kept for Ubuntu Server. No VM uses it any more.
+    for old in [
+        "images/ubuntu-26.04-server-cloudimg-amd64.img",
+        "seed.iso",
+        "user-data",
+        "meta-data",
+    ] {
+        let _ = fs::remove_file(Path::new(STATE).join(old));
+    }
     Ok(())
 }
 

@@ -12,8 +12,13 @@ pub struct Progress;
 
 impl Drop for Progress {
     fn drop(&mut self) {
-        let _ = fs::remove_file(PATH);
+        clear();
     }
+}
+
+/// Also by whoever takes the lock next: a setup that was killed leaves its line.
+pub fn clear() {
+    let _ = fs::remove_file(PATH);
 }
 
 /// For the log of setup and for the file. Call only while holding the lock.
