@@ -6,10 +6,10 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-use crate::desktop;
 use crate::disk::{self, System};
 use crate::run::run;
 use crate::settings::Settings;
+use crate::{create, desktop};
 
 pub enum Level {
     Fine,
@@ -69,7 +69,13 @@ pub fn is_root() -> bool {
 
 /// The checks of the machine itself, which settings cannot change.
 pub fn machine() -> Result<Vec<Item>> {
-    Ok(vec![virtualization()?, memory()?, network()?, room()?])
+    let mut room = room()?;
+    // A VM that is there is left alone, so setup downloads nothing. A download for
+    // a wipe checks again.
+    if create::is_made() && matches!(room.level, Level::Stop) {
+        room.level = Level::Warn;
+    }
+    Ok(vec![virtualization()?, memory()?, network()?, room])
 }
 
 /// Fails when there is no room to download the ISO.

@@ -65,6 +65,11 @@ pub fn make_vm(settings: &Settings) -> Result<()> {
     show_addresses()
 }
 
+/// Whether there is a whole VM: it has a definition and no half written disk.
+pub fn is_made() -> bool {
+    Path::new(XML).exists() && !Path::new(CREATING).exists()
+}
+
 /// Everything that can fail before a new VM is made, without touching a disk:
 /// the host's packages, the settings and the Ubuntu ISO. A wipe asks this
 /// before anything is lost.
