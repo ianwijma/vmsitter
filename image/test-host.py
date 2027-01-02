@@ -253,9 +253,13 @@ def in_container(script):
     subprocess.run(command + [t.ALPINE, "sh", "-c", script], check=True)
 
 
-def expect(attempt, what, condition):
+def expect_quietly(attempt, what, condition):
     if not condition:
         raise RuntimeError(f"{attempt.name}: {what}")
+
+
+def expect(attempt, what, condition):
+    expect_quietly(attempt, what, condition)
     say(f"{attempt.name}: ok, {what}")
 
 
@@ -371,6 +375,11 @@ def wait_setup_runs(attempt):
 def copy_ubuntu(attempt):
     """Puts the ISO of Ubuntu Desktop in the host, so that it is not downloaded."""
     iso = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))[-1]
+    # Not before: a cut while setup makes the VM's disk needs a person.
+    end = time.time() + 600
+    while "Downloading" not in attempt.ssh("cat /run/vmsitter/progress").stdout:
+        expect_quietly(attempt, "the download starts", time.time() < end)
+        time.sleep(3)
     # `[v]ms`, so that pkill does not find the shell that runs it.
     done = attempt.ssh(
         "rc-service vmsitter-first stop; pkill -f '[v]ms setup'; pkill wget; "
@@ -508,8 +517,9 @@ def desktop_bios(attempt):
         attempt.watch_vm_too()
         end = time.time() + 600
         while "Downloading" not in attempt.ssh("cat /run/vmsitter/progress").stdout:
-            expect(attempt, "the setup goes on by itself", time.time() < end)
+            expect_quietly(attempt, "the setup goes on by itself", time.time() < end)
             time.sleep(5)
+        say(f"{attempt.name}: ok, the setup goes on by itself")
         time.sleep(15)
         attempt.moment("download-goes-on")
         expect(attempt, f"the download goes on from {before} bytes", size() > before * 0.9)

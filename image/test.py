@@ -324,7 +324,8 @@ def prepare(iso):
     )
     (stick / "broken.pub").write_text("ssh-ed25519 AAAAC3Nza-cut-off broken\n")
     (stick / "unattended.toml").write_text(
-        f'unattended = true\ndisk = "{by_id(SPINNER)}"\nerase = true\nhost_name = "otter"\n'
+        # No `erase`, and that disk is not empty: refused. test-host.py installs.
+        f'unattended = true\ndisk = "{by_id(SPINNER)}"\nhost_name = "otter"\n'
     )
     (stick / "prepare.sh").write_text(PREPARE)
     (stick / "check.sh").write_text(CHECK)
@@ -404,10 +405,7 @@ def walk(firmware):
             machine.key("ret")
             machine.settle(2)
             machine.picture(step)
-        machine.key("right", "ret")
-        machine.wait_serial("installer: ended with 1", 60)
-        machine.settle(4)
-        machine.picture("8-end")
+        # "Erase and install" is left alone here. test-host.py presses it.
         unchanged(name, disks, before)
     finally:
         machine.close()
@@ -586,7 +584,7 @@ def main():
 
     failed = []
     # Each machine takes 4 GB.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         running = {pool.submit(TRIES[name][0], TRIES[name][1]): name for name in names}
         for done in concurrent.futures.as_completed(running):
             name = running[done]

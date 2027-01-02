@@ -78,7 +78,10 @@ while :; do
         fi
         ;;
     esac
-    note "The first setup did not finish: $(grep -v '^ *$' "$setup_log" | tail -n 1). It tries again in $pause seconds. See $setup_log"
+    # The line that says why. What to do about it can follow it, in the log.
+    why=$(grep '^vms:' "$setup_log" | tail -n 1)
+    [ -n "$why" ] || why=$(grep -v '^ *$' "$setup_log" | tail -n 1)
+    note "The first setup did not finish: ${why#vms: } It tries again in $pause seconds. What to do is in $setup_log"
     pause_for "$pause"
     pause=$((pause * 2))
     [ "$pause" -le 600 ] || pause=600
