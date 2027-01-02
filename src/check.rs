@@ -69,13 +69,18 @@ pub fn is_root() -> bool {
 
 /// The checks of the machine itself, which settings cannot change.
 pub fn machine() -> Result<Vec<Item>> {
+    let mut memory = memory()?;
     let mut room = room()?;
-    // A VM that is there is left alone, so setup downloads nothing. A download for
-    // a wipe checks again.
-    if create::is_made() && matches!(room.level, Level::Stop) {
-        room.level = Level::Warn;
+    // A VM that is there is left alone, so setup makes and downloads nothing. A
+    // wipe checks both again before it deletes anything.
+    if create::is_made() {
+        for item in [&mut memory, &mut room] {
+            if matches!(item.level, Level::Stop) {
+                item.level = Level::Warn;
+            }
+        }
     }
-    Ok(vec![virtualization()?, memory()?, network()?, room])
+    Ok(vec![virtualization()?, memory, network()?, room])
 }
 
 /// Fails when there is no room to download the ISO.
@@ -149,10 +154,11 @@ fn memory() -> Result<Item> {
         / 1024;
     let gb = mib as f64 / 1024.0;
     // A machine sold as 8 GB shows a bit less: the firmware keeps some.
-    Ok(if mib < 2800 {
+    // The VM gets all but 1 GB.
+    Ok(if mib < create::MIN_MEMORY + 1024 {
         item(
             Level::Stop,
-            format!("{gb:.1} GB of memory. At least 3 GB is needed"),
+            format!("{gb:.1} GB of memory. At least 4 GB is needed for Ubuntu Desktop"),
         )
     } else if mib < 7500 {
         item(

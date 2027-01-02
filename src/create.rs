@@ -19,7 +19,7 @@ pub const DISK: &str = "/dev/vmsitter/vm";
 pub const CREATING: &str = "/var/lib/vmsitter/creating";
 const CONSOLE_LOG: &str = "/var/log/vmsitter-console.log";
 /// Less than this and Ubuntu Desktop does not install and run well, in MiB.
-pub const MIN_MEMORY: u64 = 3000;
+pub const MIN_MEMORY: u64 = 2700;
 
 const SHORT: Duration = Duration::from_secs(30);
 const LONG: Duration = Duration::from_secs(30 * 60);

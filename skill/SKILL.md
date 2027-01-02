@@ -21,7 +21,7 @@ vmsitter turns a machine into a **host** (Alpine) that guards **one VM with the 
 
 - A machine with **Alpine Linux** on x86_64, and root over SSH. Other systems cannot be the host.
 - Virtualization on (VT-x or AMD-V; for a Proxmox VM: CPU type `host`).
-- At least MINGB of memory, better 8 GB.
+- At least 4 GB of memory, better 8 GB.
 - About 7 GB free on the host's own disk: the Ubuntu ISO stays there for a wipe.
 - Room for the VM, at least 64 GB, one of:
   - a **whole, empty disk**: no partitions, no data;

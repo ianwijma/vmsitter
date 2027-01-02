@@ -36,7 +36,7 @@ We still have to measure how much speed that costs.
 |---|---|---|
 | A 64-bit Intel or AMD PC | That is all we test | Setup stops |
 | Virtualization switched on in the BIOS | Otherwise there is no VM | Setup says what to look for |
-| At least 8 GB memory, 16 GB is better | The host keeps 1 to 4 GB | Setup warns, and stops below 3 GB |
+| At least 8 GB memory, 16 GB is better | The host keeps 1 to 4 GB | Setup warns, and stops below 4 GB |
 | An empty disk, or an empty part of one, at least 64 GB | The VM lives there. It grows while it is used | Setup stops |
 | A network cable | Most Wi-Fi refuses a second machine behind one card | Setup stops |
 | One or more SSH keys | The only way to log in | Setup stops |
