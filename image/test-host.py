@@ -490,8 +490,10 @@ def walk_bios(attempt):
     machine.type(PASSWORD)
     time.sleep(3)
     machine.type("touch /root/typed")
-    time.sleep(2)
-    expect(attempt, "login with the keyboard", attempt.ssh("test -e /root/typed").returncode == 0)
+    end = time.time() + 30
+    while (found := attempt.ssh("test -e /root/typed").returncode) and time.time() < end:
+        time.sleep(2)
+    expect(attempt, "login with the keyboard", found == 0)
     attempt.moment("login-with-the-keyboard")
     wait_setup_runs(attempt)
     untouched(attempt, "the second disk", data, before_data)
