@@ -370,11 +370,11 @@ def copy_ubuntu(attempt):
     """Puts the ISO of Ubuntu Desktop in the host, so that it is not downloaded."""
     iso = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))[-1]
     # `[v]ms`, so that pkill does not find the shell that runs it.
-    attempt.ssh(
-        "rc-service -q vmsitter-first stop; pkill -f '[v]ms setup'; pkill wget; "
-        "rm -f /var/lib/vmsitter/images/*.part"
+    done = attempt.ssh(
+        "rc-service vmsitter-first stop; pkill -f '[v]ms setup'; pkill wget; "
+        "mkdir -p /var/lib/vmsitter/images && rm -f /var/lib/vmsitter/images/*.part && echo ready"
     )
-    attempt.ssh("mkdir -p /var/lib/vmsitter/images")
+    expect(attempt, f"setup is stopped for the copy ({done.returncode}: {done.stdout} {done.stderr})", "ready" in done.stdout)
     with open(iso, "rb") as file:
         subprocess.run(
             [

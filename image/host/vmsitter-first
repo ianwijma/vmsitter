@@ -31,9 +31,19 @@ follow() {
     done
 }
 
+# A shell only acts on a signal once what it runs in front has ended. So all that
+# takes long runs behind it, and `rc-service stop` or a reboot works right away.
+setup=
+follower=
+trap 'kill $setup $follower 2>/dev/null; exit 0' TERM INT
+pause_for() {
+    sleep "$1" &
+    wait $!
+}
+
 if ! ip route | grep -q '^default'; then
     note "The first setup waits for the network. Plug in a cable."
-    until ip route | grep -q '^default'; do sleep 5; done
+    until ip route | grep -q '^default'; do pause_for 5; done
 fi
 
 pause=30
@@ -42,8 +52,11 @@ while :; do
     show "The first setup runs. It takes 30 to 60 minutes."
     follow &
     follower=$!
-    vms setup --yes >"$setup_log" 2>&1
+    vms setup --yes >"$setup_log" 2>&1 &
+    setup=$!
+    wait "$setup"
     code=$?
+    setup=
     kill "$follower"
     cat "$setup_log"
     case $code in
@@ -66,7 +79,7 @@ while :; do
         ;;
     esac
     note "The first setup did not finish: $(grep -v '^ *$' "$setup_log" | tail -n 1). It tries again in $pause seconds. See $setup_log"
-    sleep "$pause"
+    pause_for "$pause"
     pause=$((pause * 2))
     [ "$pause" -le 600 ] || pause=600
 done
