@@ -108,6 +108,12 @@ impl Host {
 
         self.password(target)?;
 
+        // Alpine's own says to run `setup-alpine`, which would erase this host.
+        write(
+            &at("/etc/motd"),
+            "This host runs vmsitter. `vms status` shows how it is, `vms ssh` logs in to the VM.\n",
+            0o644,
+        )?;
         write(&at("/etc/hostname"), &format!("{}\n", self.name), 0o644)?;
         write(&at("/etc/hosts"), &hosts(&self.name), 0o644)?;
         write(

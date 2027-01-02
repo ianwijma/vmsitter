@@ -9,8 +9,9 @@ ISO of Ubuntu Desktop from $VMSITTER_UBUNTU (or ~/.cache/vmsitter-ubuntu-desktop
 desktop-bios downloads it and has its plug pulled during the download.
 
 Under ~/.cache/vmsitter-iso (or $VMSITTER_ISO_CACHE): test-host/ is made again each
-time, pictures/host-<time>/<try>/ has the screens: the key moments by number, and in
-all/ every change of the screens of the host and the VM.
+time, pictures/host-<time>/<try>/ (or $VMSITTER_RUN instead of host-<time>) has the
+screens: the key moments by number, and in all/ every change of the screens of the
+host and the VM.
 
 The installer only runs inside the test machines. The only SSH key that goes into
 them is made here and thrown away.
@@ -32,7 +33,7 @@ sys.dont_write_bytecode = True
 import test as t  # noqa: E402
 
 WORK = t.CACHE / "test-host"
-RUN = t.PICTURES / time.strftime("host-%Y%m%d-%H%M")
+RUN = t.PICTURES / (os.environ.get("VMSITTER_RUN") or time.strftime("host-%Y%m%d-%H%M"))
 UBUNTU = Path(os.environ.get("VMSITTER_UBUNTU", Path.home() / ".cache/vmsitter-ubuntu-desktop"))
 PASSWORD = "test-pass-1"
 DATA = ("Globex Spinner HDD", "GLOBEX02")
@@ -84,6 +85,8 @@ class Try:
         self.started = time.time()
         self.times = []
         self.machine = None
+        # When a picture of the host's and of the VM's screen was last kept.
+        self.kept = {}
         self.port = free_port()
         self.key = self.folder / "key"
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", self.key], check=True)
@@ -107,12 +110,12 @@ class Try:
     def empty(self, name="target.raw", size=200):
         return t.blank(self.folder / name, size * t.GB)
 
-    def data(self, name="data.raw"):
+    def data(self, name="data.raw", size=100):
         """A disk with a file system and data on it, as somebody's second disk."""
-        path = self.empty(name, 100)
+        path = self.empty(name, size)
         in_container(f"apk add -q e2fsprogs; mkfs.ext4 -q -F -L holiday /test/{self.name}/{name}")
         with open(path, "r+b") as file:
-            for at in (10 * t.GB, 50 * t.GB, 100 * t.GB - 4096):
+            for at in (10 * t.GB, 50 * t.GB, size * t.GB - 4096):
                 file.seek(at)
                 file.write(b"holiday pictures" * 256)
         return path
@@ -150,8 +153,14 @@ class Try:
     # Pictures.
 
     def keep(self, last, now, name):
-        if differs(last, now) <= 120:
+        """A big change at once. A small one, such as the status line of Ubuntu's
+        installer, at most once per 2 minutes."""
+        change = differs(last, now)
+        # A cursor is only a block or two.
+        due = time.time() - self.kept.get(name, 0) >= 120
+        if change <= 120 and not (due and change > 4):
             return last
+        self.kept[name] = time.time()
         png(self.pictures / "all" / f"{time.strftime('%H%M%S')}-{name}.png", now)
         return now
 
@@ -360,7 +369,11 @@ def wait_setup_runs(attempt):
 def copy_ubuntu(attempt):
     """Puts the ISO of Ubuntu Desktop in the host, so that it is not downloaded."""
     iso = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))[-1]
-    attempt.ssh("rc-service -q vmsitter-first stop; pkill -f 'vms setup'; pkill wget; rm -f /var/lib/vmsitter/images/*.part")
+    # `[v]ms`, so that pkill does not find the shell that runs it.
+    attempt.ssh(
+        "rc-service -q vmsitter-first stop; pkill -f '[v]ms setup'; pkill wget; "
+        "rm -f /var/lib/vmsitter/images/*.part"
+    )
     attempt.ssh("mkdir -p /var/lib/vmsitter/images")
     with open(iso, "rb") as file:
         subprocess.run(
@@ -437,7 +450,9 @@ def walk_bios(attempt):
     time.sleep(2)
     machine.type(PASSWORD)
     time.sleep(3)
-    expect(attempt, "login with the keyboard", "tty1" in attempt.ssh("who").stdout)
+    machine.type("touch /root/typed")
+    time.sleep(2)
+    expect(attempt, "login with the keyboard", attempt.ssh("test -e /root/typed").returncode == 0)
     attempt.moment("login-with-the-keyboard")
     wait_setup_runs(attempt)
     untouched(attempt, "the second disk", data, before_data)
@@ -523,9 +538,11 @@ def refusals(attempt):
 
     refused(attempt, "bios", unattended(t.by_id(DATA)), [(DATA, data)], "not empty", "refused-not-empty")
     refused(attempt, "bios", unattended("/dev/sda", "erase = true\n"), [(DATA, data)], "fixed name", "refused-dev-sda")
+    # A fixed address on a network that leads nowhere: a way out, but no internet.
+    fixed = 'host_address = "10.0.2.15/24"\nvm_address = "10.0.2.16/24"\ngateway = "10.0.2.2"\n'
     refused(
-        attempt, "uefi", unattended(t.by_id(t.ROCKET)), [(t.ROCKET, empty)], "no internet", "refused-no-internet",
-        network="restrict",
+        attempt, "uefi", unattended(t.by_id(t.ROCKET), fixed), [(t.ROCKET, empty)], "no internet",
+        "refused-no-internet", network="restrict",
     )
     card = ["-netdev", "user,id=n1", "-device", "virtio-net-pci,netdev=n1,id=card"]
     stick = unattended(t.by_id(t.ROCKET))
@@ -564,7 +581,8 @@ def refusal_host(attempt):
 
 def changed_disk(attempt):
     """The disk is swapped between choosing and writing."""
-    chosen, other = attempt.empty("chosen.raw"), attempt.data("other.raw")
+    # The same size and model: only the serial number tells them apart.
+    chosen, other = attempt.empty("chosen.raw"), attempt.data("other.raw", 200)
     before = t.fingerprint(chosen), t.fingerprint(other)
     scsi = [
         "-device", "virtio-scsi-pci,id=scsi0",

@@ -42,7 +42,10 @@ pub fn check(settings: &Settings) -> Result<Cards> {
             .context("cannot use the fixed address. Nothing was changed")?;
     }
     if wait(Duration::from_secs(30), default_route).is_none() {
-        bail!("the network gave no address. Is the cable in? Nothing was changed");
+        bail!(
+            "no way to the internet: the network gave no address or no router. Is the cable \
+             in? Nothing was changed"
+        );
     }
     for address in ADDRESSES {
         let get = || {
