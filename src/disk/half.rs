@@ -30,13 +30,19 @@ pub(super) struct Mark {
     pub number: String,
     /// How large the partition was.
     pub sectors: u64,
+    /// We are emptying it. A cut during that is finished at the next start.
+    pub clearing: bool,
 }
 
 impl Mark {
     fn text(&self) -> String {
         format!(
-            "{}\n{}\n{}\n{}\n",
-            self.disk, self.fixed, self.number, self.sectors
+            "{}\n{}\n{}\n{}\n{}",
+            self.disk,
+            self.fixed,
+            self.number,
+            self.sectors,
+            if self.clearing { "clearing\n" } else { "" }
         )
     }
 
@@ -47,6 +53,7 @@ impl Mark {
             fixed: lines.next()?.to_string(),
             number: lines.next()?.to_string(),
             sectors: lines.next()?.parse().ok()?,
+            clearing: lines.next() == Some("clearing"),
         })
     }
 
@@ -101,27 +108,33 @@ struct Found {
     volume: Option<(String, String)>,
     /// Every disk of the volume group `vmsitter`.
     group_on: Vec<String>,
-    /// Name, kind and pool of every volume in that group.
-    volumes: Vec<[String; 3]>,
+    /// Name and bytes of every volume in that group.
+    volumes: Vec<(String, u64)>,
+    /// Nothing that `blkid` knows is on the partition.
+    unknown: bool,
 }
+
+/// LVM's own leftovers of making the pool are at most as large as the notes of the
+/// pool. A larger `lvol0` is one that somebody made.
+const LEFTOVER: u64 = 3_000_000_000;
 
 /// Whether `found` is our own unfinished pool, and nothing else.
 fn is_ours(mark: &Mark, wanted: &str, found: &Found) -> bool {
-    let Some((number, group)) = &found.volume else {
+    if mark.fixed.is_empty() || mark.fixed != wanted || mark.sectors != found.sectors {
         return false;
+    }
+    let Some((number, group)) = &found.volume else {
+        // Half emptied by us.
+        return mark.clearing && found.unknown;
     };
-    let has = |wanted: [&str; 3]| found.volumes.iter().any(|volume| *volume == wanted);
-    !mark.fixed.is_empty()
-        && mark.fixed == wanted
-        && mark.sectors == found.sectors
-        && mark.number == *number
+    mark.number == *number
         && (group.is_empty() || group == GROUP)
         && found.group_on.iter().all(|disk| *disk == found.device)
-        // Only what making the pool makes, and not the whole of it: that one is kept.
-        && found.volumes.iter().all(|[name, ..]| {
-            ["pool", "vm"].contains(&name.as_str()) || name.starts_with("lvol")
+        // Only what making the pool makes before the VM's disk. With `vm` there the
+        // pool is whole, and that one is kept.
+        && found.volumes.iter().all(|(name, size)| {
+            name == "pool" || (name.starts_with("lvol") && *size <= LEFTOVER)
         })
-        && !(has(["pool", "thin-pool", ""]) && has(["vm", "thin", "pool"]))
 }
 
 fn words(line: &str) -> Vec<String> {
@@ -159,19 +172,27 @@ fn look(system: &System, name: &str) -> Result<Found> {
                 "--noheadings",
                 "--separator",
                 ",",
+                "--units",
+                "b",
+                "--nosuffix",
                 "-o",
-                "lv_name,segtype,pool_lv",
+                "lv_name,lv_size",
                 GROUP,
             ],
             SHORT,
         )?;
         for line in list.lines() {
-            if let Ok(volume) = <[String; 3]>::try_from(words(line)) {
-                volumes.push(volume);
+            match &words(line)[..] {
+                // A size that cannot be read counts as somebody's.
+                [name, size] => volumes.push((name.clone(), size.parse().unwrap_or(u64::MAX))),
+                _ => volumes.push((line.to_string(), u64::MAX)),
             }
         }
     }
+    // It fails when there is nothing it knows.
+    let unknown = run("blkid", &[&device], SHORT).is_err();
     Ok(Found {
+        unknown,
         sectors: system.number(name, "size")?,
         device,
         volume,
@@ -180,16 +201,14 @@ fn look(system: &System, name: &str) -> Result<Found> {
     })
 }
 
-/// Zeros over the start and the end of our own unfinished pool. In an order that a
-/// cut leaves either its number to be found again, or an empty partition.
+/// Zeros over the start and the end of our own unfinished pool.
 fn empty(device: &str) -> Result<()> {
     let mut file = OpenOptions::new()
         .write(true)
         .open(device)
         .with_context(|| format!("cannot open {device}"))?;
     let size = file.seek(SeekFrom::End(0))?;
-    // The number is in the second sector, so that one goes last.
-    for (from, to) in [(size - MIB, size), (1024, MIB), (0, 1024)] {
+    for (from, to) in [(size - MIB, size), (0, MIB)] {
         file.seek(SeekFrom::Start(from))?;
         file.write_all(&vec![0; (to - from) as usize])
             .and_then(|()| file.sync_all())
@@ -238,11 +257,16 @@ pub fn clear_half_made(wanted: Option<&str>) -> Result<()> {
     if !found.group_on.is_empty() {
         run("vgremove", &["-q", "-y", "-ff", GROUP], LONG)?;
     }
+    Mark {
+        clearing: true,
+        ..mark
+    }
+    .write()?;
     empty(&device)?;
     if !is_blank(Path::new(&device), found.sectors * 512)? {
         anyhow::bail!("{device} could not be emptied");
     }
-    Ok(())
+    forget()
 }
 
 #[cfg(test)]
@@ -257,25 +281,27 @@ mod tests {
             fixed: FIXED.into(),
             number: "ours".into(),
             sectors: 1000,
+            clearing: false,
         }
     }
 
-    fn found(volumes: &[[&str; 3]]) -> Found {
+    fn found(volumes: &[(&str, u64)]) -> Found {
         Found {
             sectors: 1000,
             device: "/dev/vmsitter-test3".into(),
             volume: Some(("ours".into(), GROUP.into())),
             group_on: vec!["/dev/vmsitter-test3".into()],
-            volumes: volumes.iter().map(|v| v.map(String::from)).collect(),
+            volumes: volumes.iter().map(|&(n, s)| (n.into(), s)).collect(),
+            unknown: false,
         }
     }
 
     #[test]
     fn only_our_own_unfinished_pool_is_cleared() {
-        let pool = ["pool", "thin-pool", ""];
-        let vm = ["vm", "thin", "pool"];
+        let pool = ("pool", 100_000_000_000);
+        let vm = ("vm", 100_000_000_000);
         assert!(is_ours(&mark(), FIXED, &found(&[])));
-        assert!(is_ours(&mark(), FIXED, &found(&[["lvol0", "linear", ""]])));
+        assert!(is_ours(&mark(), FIXED, &found(&[("lvol0", 2 << 30)])));
         assert!(is_ours(&mark(), FIXED, &found(&[pool])));
         let mut no_group = found(&[]);
         no_group.volume = Some(("ours".into(), String::new()));
@@ -284,7 +310,27 @@ mod tests {
 
         // A whole pool is kept, and anybody else's volume too.
         assert!(!is_ours(&mark(), FIXED, &found(&[pool, vm])));
-        assert!(!is_ours(&mark(), FIXED, &found(&[["data", "linear", ""]])));
+        assert!(!is_ours(&mark(), FIXED, &found(&[vm])));
+        assert!(!is_ours(&mark(), FIXED, &found(&[("data", 1000)])));
+        assert!(!is_ours(
+            &mark(),
+            FIXED,
+            &found(&[("lvol0", 100_000_000_000)])
+        ));
+
+        // Half emptied by us, and only then.
+        let mut half = found(&[]);
+        half.volume = None;
+        half.group_on.clear();
+        half.unknown = true;
+        assert!(!is_ours(&mark(), FIXED, &half));
+        let clearing = Mark {
+            clearing: true,
+            ..mark()
+        };
+        assert!(is_ours(&clearing, FIXED, &half));
+        half.unknown = false;
+        assert!(!is_ours(&clearing, FIXED, &half));
 
         let refused = |change: fn(&mut Found)| {
             let mut other = found(&[]);

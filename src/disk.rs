@@ -394,6 +394,7 @@ pub fn prepare(disk: &str) -> Result<()> {
         fixed: system.fixed_name(&name).unwrap_or_default(),
         number: half::new_number()?,
         sectors: system.number(&name, "size")?,
+        clearing: false,
     };
     mark.write()?;
     // Never forced: these refuse by themselves when they find a signature.
