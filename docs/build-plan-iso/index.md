@@ -11,9 +11,9 @@ This page is for the leader agent and for every thread it starts. It comes after
 | # | Thread | Needs | Status | Works when |
 |---|---|---|---|---|
 | 20 | Room next to Alpine | 3 | Merged | `vms setup` uses the empty part of a disk that Alpine is on |
-| 21 | The stick | 3, 6 | Busy | The ISO starts, and finds a key that you put on the stick |
+| 21 | The stick | 3, 6 | Merged | The ISO starts, and finds a key that you put on the stick |
 | 22 | The installer steps | 3 | Merged | You walk through the steps, and the right settings come out |
-| 23 | Ubuntu Desktop | 12 | Open | The VM starts straight to the desktop |
+| 23 | Ubuntu Desktop | 12 | Busy | The VM starts straight to the desktop |
 | 24 | Install the host | 12, 20, 21, 22 | Open | From the stick to a working `vms status` |
 | 25 | Tools and the note for agents | 23 | Open | Claude Code starts in the VM and knows where it is |
 | 26 | The login screen | 5, 9 | Open | A monitor on the host shows both addresses |
@@ -151,6 +151,10 @@ The agreements below come on top of section 4 in the build plan of the MVP.
   - Split the disk, install Alpine from the stick's own packages with `setup-disk -m sys` on a mounted folder, put in our program, the settings and the keys.
   - Install `linux-lts` and put `psi=1` in the start line right away, so the first `vms setup --yes` needs no restart. If it still ends with exit code 3 (restart needed): restart once and go on.
   - **The right disk:** `unattended` with `erase = true` only accepts a fixed name from `/dev/disk/by-id/`. It refuses `/dev/sda` and the like, because those can point to another disk after a restart. Right before writing, check again that the disk is the chosen one (name, size, serial number) and not in use. Both get a test.
+  - **Nothing of the stick's own system goes to the host** (21): not `/etc/vmsitter-iso`, `/etc/inittab` or `/etc/lvm/lvmlocal.conf`. `setup-disk` may copy them from the running system.
+  - The host's packages come from `/media/iso/apks/{main,community}`, the list is `image/packages-host`. Check that the links in `/dev/disk/by-partuuid/` exist on the installed host: `eudev` is not in that list.
+  - The stick's menu finds the host by the label `vmsitter-host` on its root, and starts it from partition 1: the disk's MBR on BIOS, `/EFI/alpine/grubx64.efi` or `/EFI/BOOT/BOOTX64.EFI` on GPT with UEFI.
+  - `unattended` refuses a disk that already has a `vmsitter-host`, so a stick that stays in the machine never installs over it again.
   - In the settings of the host, `disk` is partition 3, by its name in `/dev/disk/by-partuuid/`. The whole disk is not enough, because there is no free room left on it (20).
   - Empty the start and the end of partition 3, because setup refuses leftovers of an old system. Only after "Erase and install", and only on the chosen disk.
   - The host's network: automatic, or the fixed address from the settings.
