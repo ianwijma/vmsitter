@@ -514,15 +514,18 @@ def desktop_bios(attempt):
         time.sleep(5)
         attempt.moment("power-back-stick-menu")
         attempt.wait_ssh()
+        # What the disk held when the power went: the newest part was not on it yet.
+        kept = size()
         attempt.watch_vm_too()
         end = time.time() + 600
-        while "Downloading" not in attempt.ssh("cat /run/vmsitter/progress").stdout:
+        while not (found := re.search(r"Downloading Ubuntu, ([0-9]+)%", attempt.ssh("cat /run/vmsitter/progress").stdout)):
             expect_quietly(attempt, "the setup goes on by itself", time.time() < end)
-            time.sleep(5)
+            time.sleep(2)
         say(f"{attempt.name}: ok, the setup goes on by itself")
-        time.sleep(15)
         attempt.moment("download-goes-on")
-        expect(attempt, f"the download goes on from {before} bytes", size() > before * 0.9)
+        total = sorted(UBUNTU.glob("ubuntu-*-desktop-amd64.iso"))[-1].stat().st_size
+        say(f"{attempt.name}: {before} bytes before the cut, {kept} after it, then {found[1]}%")
+        expect(attempt, "the download goes on where the disk was", kept > 0 and int(found[1]) >= kept * 100 // total)
 
     to_desktop(attempt, on_download=pull_the_plug)
 
@@ -667,8 +670,11 @@ def cut_setup(attempt):
     """The plug pulled while the first setup makes the pool. With its mark it starts
     over by itself. Without the mark it refuses and changes nothing."""
     lvm = "pvs --noheadings -o pv_name,pv_uuid,vg_name; lvs -a --noheadings -o lv_name,segtype vmsitter"
-    # Seconds after the mark appears: nothing or only the volume, and half a pool.
-    for number, (wait, keep_mark) in enumerate(((0, True), (2, True), (1, False))):
+    # Frozen as soon as this works: with the mark and perhaps nothing else, and with
+    # the volume there.
+    marked = "[ -e /var/lib/vmsitter/making-pool ]"
+    volume = "pvs --noheadings -o pv_name 2>/dev/null | grep -q ."
+    for number, (moment, keep_mark) in enumerate(((marked, True), (volume, True), (volume, False))):
         target = attempt.empty(f"target-{number}.raw")
         stick = attempt.stick(f'unattended = true\ndisk = "{t.by_id(t.ROCKET)}"\n')
         disks = [(t.ROCKET, target)]
@@ -679,15 +685,16 @@ def cut_setup(attempt):
         while attempt.ssh("true").returncode != 0:
             expect_quietly(attempt, "the host answers", time.time() < end)
             time.sleep(0.5)
-        done = attempt.ssh(
-            "until [ -e /var/lib/vmsitter/making-pool ]; do sleep 0.05; done; "
-            f"sleep {wait}; pkill -STOP -f '[v]ms setup'; sleep 5; "
-            + ("" if keep_mark else "rm /var/lib/vmsitter/making-pool; ")
-            + f"sync; test -e /etc/vmsitter/settings.toml && {{ {lvm}; }} 2>&1",
-            timeout=200,
-        )
-        say(f"{attempt.name}: cut {number + 1}, with this on the disk:\n{done.stdout}")
-        whole = "thin-pool" in done.stdout and re.search(r"^ +vm +thin", done.stdout, re.M)
+        frozen = attempt.ssh(f"until {moment}; do sleep 0.05; done; pkill -STOP -f '[v]ms setup'", timeout=200)
+        expect(attempt, f"setup is frozen ({frozen.returncode} {frozen.stderr})", frozen.returncode == 0)
+        # The LVM command that was running ends by itself.
+        time.sleep(5)
+        if not keep_mark:
+            attempt.ssh("rm /var/lib/vmsitter/making-pool")
+        attempt.ssh("sync")
+        done = attempt.ssh(f"{{ {lvm}; }} 2>&1")
+        say(f"{attempt.name}: cut {number + 1} ({done.returncode} {done.stderr}), with this on the disk:\n{done.stdout}")
+        whole = re.search(r"^ +vm +thin", done.stdout, re.M)
         expect(attempt, "the pool was not finished", not whole)
         attempt.moment(f"plug-pulled-while-making-the-pool-{number + 1}")
         attempt.close()
