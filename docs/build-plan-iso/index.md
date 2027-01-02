@@ -51,6 +51,8 @@ This page is for the leader agent and for every thread it starts. It comes after
 - The ISO that we publish never has `unattended` or `erase` switched on (21 and 27).
 - **The temporary machine for the full test (24 and wave 2):** the leader asks for it when 24 gets close. It counts as a test machine only if it was made for this test, is empty, and has nothing else attached. Check its name and its disks before the installer starts. It is removed after the test.
 
+**Pictures of every install (wish of the owner):** a full test install gives a screenshot of every key moment, from the stick's menu to the desktop. The test script takes them by itself, numbered in order, in one folder per run outside the repository. No personal data or password in them. The owner gets to see them. This counts for 24, 25, 27, 28 and the wave checks.
+
 The agreements below come on top of section 4 in the build plan of the MVP.
 
 | What | Agreement |
