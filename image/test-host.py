@@ -16,6 +16,7 @@ The installer only runs inside the test machines. The only SSH key that goes int
 them is made here and thrown away.
 """
 
+import concurrent.futures
 import os
 import re
 import socket
@@ -296,15 +297,21 @@ def watch_install(attempt):
 
 def first_start(attempt, menu):
     """After the restart: the stick's menu starts the host, which starts the setup."""
+    # The help under the menu is the same, whatever is chosen in it.
+    def help_text(screen):
+        return screen[len(screen) * 78 // 100 : len(screen) * 90 // 100]
+
     end = time.time() + 120
-    time.sleep(15)
+    time.sleep(12)
     while menu and time.time() < end:
         now = attempt.machine.screen()
-        if differs(menu, now) < 400:
-            time.sleep(1)
+        if differs(help_text(menu), help_text(now)) < 40:
+            time.sleep(0.5)
             attempt.moment("stick-menu-starts-the-host")
             break
         time.sleep(0.5)
+    else:
+        expect(attempt, "the stick's menu came back after the restart", not menu)
     attempt.wait_ssh()
     time.sleep(2)
     attempt.moment("host-first-start")
@@ -322,7 +329,7 @@ def check_host(attempt, password):
     expect(attempt, "LVM as Alpine has it", output("grep -c '^[^#]*event_activation = 0' /etc/lvm/lvmlocal.conf") in ("", "0"))
     repositories = output("cat /etc/apk/repositories")
     expect(attempt, "packages from the internet", "/media/" not in repositories and "/community" in repositories)
-    sshd = output("sshd -T")
+    sshd = output("/usr/sbin/sshd -T")
     expect(attempt, "SSH with keys only", "passwordauthentication no" in sshd and "kbdinteractiveauthentication no" in sshd)
     shadow = output("grep ^root: /etc/shadow").split(":")[1]
     expect(attempt, "root's password " + ("set" if password else "off"), shadow.startswith("$6$") if password else shadow == "*")
@@ -646,7 +653,12 @@ def shutil_rmtree(path):
 def main():
     names = sys.argv[1:] or list(TRIES)
     WORK.mkdir(parents=True, exist_ok=True)
-    results = [run(name) for name in names]
+    (t.TEST).mkdir(parents=True, exist_ok=True)
+    # Two small machines of 4 GB at a time. A desktop one of 10 GB runs alone.
+    large = [name for name in names if name.startswith("desktop")]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(run, [name for name in names if name not in large]))
+    results += [run(name) for name in large]
     say(f"Pictures: {RUN}")
     sys.exit(0 if all(results) else 1)
 
